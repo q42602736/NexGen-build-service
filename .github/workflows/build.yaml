@@ -974,6 +974,15 @@ jobs:
         if: steps.check.outputs.should_run == 'true' && matrix.build_platform == 'android'
         run: |
           echo "Preparing Android build environment..."
+          # GitHub Actions 位于海外机房，回连国内阿里云镜像拉取 200MB+ 的 gradle-all.zip
+          # 容易极慢（1~2 小时）或中途断流触发 android error，CI 环境统一改用官方 bin 包。
+          wrapper_props="source/android/gradle/wrapper/gradle-wrapper.properties"
+          if [ -f "$wrapper_props" ] && grep -q "mirrors\.aliyun\.com" "$wrapper_props"; then
+            echo "检测到国内 Gradle 镜像，CI 环境切换为官方分发源（bin 包）："
+            grep '^distributionUrl=' "$wrapper_props" || true
+            perl -0pi -e 's#https\\://mirrors\.aliyun\.com/macports/distfiles/gradle/gradle-([0-9.]+)-(?:all|bin)\.zip#https\\://services.gradle.org/distributions/gradle-$1-bin.zip#g' "$wrapper_props"
+            grep '^distributionUrl=' "$wrapper_props" || true
+          fi
           # 安装 flutter_distributor
           dart pub global activate flutter_distributor
           echo "✓ flutter_distributor installed"
