@@ -284,10 +284,11 @@ jobs:
             { platform: "windows-arm64", os: "windows-2022", family: "windows", arch: "arm64" },
             { platform: "linux-amd64", os: "ubuntu-24.04", family: "linux", arch: "amd64" },
             { platform: "linux-arm64", os: "ubuntu-24.04-arm", family: "linux", arch: "arm64" },
-            // macos-14 已于 2026-11-02 退役，退役前的 brownout 会直接取消 job（不会分配 runner）。
-            // 这里固定 macos-15：macos-latest 指向 macOS 26 arm64，跨两个大版本会改变 Xcode 与
-            // 最低系统版本行为；macos-15 仍是受支持的 arm64 镜像，与 macos-15-intel 同代。
-            { platform: "macos-amd64", os: "macos-15-intel", family: "macos", arch: "amd64" },
+            // macos-14 已于 2026-11-02 退役，macos-15-intel 硬件慢且 Homebrew 已停止为 Intel macOS
+            // 提供预编译 bottle（触发源码编译会卡死 20+ 分钟）。这里统一固定 macos-15（Apple Silicon）：
+            // macos-amd64 通过 Go(GOARCH=amd64) 与 Rust(x86_64-apple-darwin) 交叉编译，并由
+            // package-macos-pkg.mjs 执行 lipo -verify_arch x86_64 校验产物架构。
+            { platform: "macos-amd64", os: "macos-15", family: "macos", arch: "amd64" },
             { platform: "macos-arm64", os: "macos-15", family: "macos", arch: "arm64" },
             { platform: "android", os: "ubuntu-latest", family: "android", arch: "" },
             { platform: "android-tv", os: "ubuntu-latest", family: "android", arch: "arm64+armv7" },
@@ -433,6 +434,16 @@ jobs:
             retry rustup target add aarch64-pc-windows-msvc
           else
             retry rustup target add x86_64-pc-windows-msvc
+          fi
+
+      - name: Install macOS Rust Target
+        if: matrix.family == 'macos'
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = "macos-arm64" ]; then
+            retry rustup target add aarch64-apple-darwin
+          else
+            retry rustup target add x86_64-apple-darwin
           fi
 
       - name: 配置 Windows MSVC 编译环境
@@ -640,7 +651,17 @@ jobs:
               RETRY_LABEL="apt-get install imagemagick" retry timeout --signal=TERM 120s sudo apt-get install -y --no-install-recommends imagemagick
               ;;
             macOS)
-              retry brew install imagemagick
+              if command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1; then
+                echo "ImageMagick 已预装，跳过安装。"
+              else
+                # 禁用 Homebrew 自动更新与全量依赖检查，强制仅使用预编译 bottle 并加超时保护，
+                # 防止退化为从源码现场编译；未装成时 apply-nexgen-icon.mjs 会自动回退到 macOS 原生 sips/AppKit。
+                HOMEBREW_NO_AUTO_UPDATE=1 \
+                HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 \
+                HOMEBREW_NO_ENV_HINTS=1 \
+                perl -e 'alarm 180; exec @ARGV' -- brew install --force-bottle imagemagick || \
+                  echo "::warning::Homebrew 预编译 ImageMagick 未安装完成，将回退使用 macOS 原生图片工具（sips/AppKit）。"
+              fi
               ;;
             Windows)
               retry choco install imagemagick -y --no-progress
@@ -721,13 +742,14 @@ jobs:
           retry npm install -g appdmg@0.6.6
           export PATH="$(npm prefix -g)/bin:$PATH"
 
-          npm run desktop:core
           # 这里只出 app：dmg 与 pkg 由 scripts/tauri-wrapper.mjs 在 tauri build 后追加生成。
           # dmg 走 appdmg（直接写 .DS_Store，不经过 Finder），CI 无图形会话时也能有正确布局；
           # Tauri 内置的 dmg bundler 依赖 AppleScript 遥控 Finder，CI 上会被跳过导致无布局。
           if [ "${{ matrix.platform }}" = "macos-arm64" ]; then
+            npm run desktop:core -- --target aarch64-apple-darwin
             npm run package:macos -- --targets arm64 --bundles app
           else
+            npm run desktop:core -- --target x86_64-apple-darwin
             npm run package:macos -- --targets amd64 --bundles app
           fi
 

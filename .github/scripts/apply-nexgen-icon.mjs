@@ -92,19 +92,19 @@ function ensurePngIconSource(sourcePath, sourceDir) {
   }
 
   const convertCommand = findImageMagickConvertCommand(sourcePath, outputPath);
-  if (!convertCommand) {
-    throw new Error(`图标格式为 ${format}，但当前环境缺少可用的图片转换工具（ImageMagick）将其转换为 PNG。`);
-  }
-
-  const [command, args] = convertCommand;
-  const result = spawnSync(command, args, {
-    cwd: sourceDir,
-    env: process.env,
-    stdio: "ignore",
-    shell: process.platform === "win32",
-  });
-  if (result.status !== 0 || !fs.existsSync(outputPath)) {
-    throw new Error(`图标转换为 PNG 失败：${path.basename(sourcePath)}`);
+  if (convertCommand) {
+    const [command, args] = convertCommand;
+    const result = spawnSync(command, args, {
+      cwd: sourceDir,
+      env: process.env,
+      stdio: "ignore",
+      shell: process.platform === "win32",
+    });
+    if (result.status !== 0 || !fs.existsSync(outputPath)) {
+      throw new Error(`图标转换为 PNG 失败：${path.basename(sourcePath)}`);
+    }
+  } else if (!convertToPngWithMacosSips(sourcePath, outputPath)) {
+    throw new Error(`图标格式为 ${format}，但当前环境缺少可用的图片转换工具（ImageMagick${process.platform === "darwin" ? " / sips" : ""}）将其转换为 PNG。`);
   }
 
   const convertedInspection = inspectImageSource(outputPath);
@@ -129,20 +129,20 @@ function ensureSquareIconSource(sourcePath, sourceDir) {
   const outputPath = path.join(outputDir, "app-icon.square.png");
   const size = Math.max(dimension.width, dimension.height);
   const padCommand = findImageMagickPadCommand(sourcePath, outputPath, size);
-  if (!padCommand) {
-    throw new Error("图标不是正方形，且未找到可用的图片处理工具。请安装 ImageMagick 后重试。");
-  }
-
   fs.mkdirSync(outputDir, { recursive: true });
-  const [command, args] = padCommand;
-  const result = spawnSync(command, args, {
-    cwd: sourceDir,
-    env: process.env,
-    stdio: "ignore",
-    shell: process.platform === "win32",
-  });
-  if (result.status !== 0 || !fs.existsSync(outputPath)) {
-    throw new Error("图标自动规整为正方形失败。");
+  if (padCommand) {
+    const [command, args] = padCommand;
+    const result = spawnSync(command, args, {
+      cwd: sourceDir,
+      env: process.env,
+      stdio: "ignore",
+      shell: process.platform === "win32",
+    });
+    if (result.status !== 0 || !fs.existsSync(outputPath)) {
+      throw new Error("图标自动规整为正方形失败。");
+    }
+  } else if (!padSquarePngWithMacosAppKit(sourcePath, outputPath, size)) {
+    throw new Error("图标不是正方形，且未找到可用的图片处理工具。请安装 ImageMagick 后重试。");
   }
 
   const outputDimension = getImageDimension(outputPath);
@@ -259,6 +259,27 @@ function getImageMetadata(sourcePath) {
       width: Number(match[2]),
       height: Number(match[3]),
     };
+  }
+
+  if (process.platform === "darwin" && fs.existsSync("/usr/bin/sips")) {
+    const result = spawnSync("/usr/bin/sips", ["-g", "format", "-g", "pixelWidth", "-g", "pixelHeight", sourcePath], {
+      cwd: path.dirname(sourcePath),
+      env: process.env,
+      encoding: "utf8",
+    });
+    if (result.status === 0) {
+      const stdout = String(result.stdout || "");
+      const formatMatch = stdout.match(/^\s*format:\s*([A-Za-z0-9+_-]+)\s*$/m);
+      const widthMatch = stdout.match(/^\s*pixelWidth:\s*(\d+)\s*$/m);
+      const heightMatch = stdout.match(/^\s*pixelHeight:\s*(\d+)\s*$/m);
+      if (formatMatch && widthMatch && heightMatch) {
+        return {
+          format: formatMatch[1],
+          width: Number(widthMatch[1]),
+          height: Number(heightMatch[1]),
+        };
+      }
+    }
   }
 
   return null;
@@ -441,6 +462,86 @@ function findImageMagickConvertCommand(sourcePath, targetPath) {
   }
 
   return undefined;
+}
+
+function convertToPngWithMacosSips(sourcePath, targetPath) {
+  if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sips")) {
+    return false;
+  }
+
+  const result = spawnSync("/usr/bin/sips", ["-s", "format", "png", sourcePath, "--out", targetPath], {
+    cwd: path.dirname(sourcePath),
+    env: process.env,
+    stdio: "ignore",
+  });
+  return result.status === 0 && fs.existsSync(targetPath);
+}
+
+function padSquarePngWithMacosAppKit(sourcePath, targetPath, size) {
+  if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/osascript")) {
+    return false;
+  }
+
+  // 使用离屏 NSBitmapImageRep 居中绘制到透明正方形画布，无需 WindowServer 或第三方依赖。
+  const jxaScript = `
+ObjC.import('AppKit');
+ObjC.import('Foundation');
+function run(argv) {
+  var srcPath = argv[0];
+  var dstPath = argv[1];
+  var canvasSize = parseInt(argv[2], 10);
+  var srcImage = $.NSImage.alloc.initWithContentsOfFile(srcPath);
+  if (!srcImage || srcImage.isNil()) {
+    throw new Error('无法读取源图标');
+  }
+  var reps = srcImage.representations;
+  var srcW = 0;
+  var srcH = 0;
+  if (reps && reps.count > 0) {
+    var firstRep = reps.objectAtIndex(0);
+    srcW = firstRep.pixelsWide;
+    srcH = firstRep.pixelsHigh;
+  }
+  if (!srcW || !srcH) {
+    var sz = srcImage.size;
+    srcW = sz.width;
+    srcH = sz.height;
+  }
+  var rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
+    null, canvasSize, canvasSize, 8, 4, true, false, $.NSCalibratedRGBColorSpace, 0, 0
+  );
+  if (!rep || rep.isNil()) {
+    throw new Error('创建透明位图失败');
+  }
+  rep.setSize($.NSMakeSize(canvasSize, canvasSize));
+  var ctx = $.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep);
+  $.NSGraphicsContext.saveGraphicsState;
+  $.NSGraphicsContext.setCurrentContext(ctx);
+  $.NSColor.clearColor.set;
+  $.NSRectFill($.NSMakeRect(0, 0, canvasSize, canvasSize));
+  var dx = Math.floor((canvasSize - srcW) / 2);
+  var dy = Math.floor((canvasSize - srcH) / 2);
+  srcImage.drawInRectFromRectOperationFraction(
+    $.NSMakeRect(dx, dy, srcW, srcH),
+    $.NSZeroRect,
+    $.NSCompositingOperationSourceOver,
+    1.0
+  );
+  ctx.flushGraphics;
+  $.NSGraphicsContext.restoreGraphicsState;
+  var pngData = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
+  if (!pngData || pngData.isNil() || !pngData.writeToFileAtomically(dstPath, true)) {
+    throw new Error('写出正方形 PNG 失败');
+  }
+}
+`;
+
+  const result = spawnSync("/usr/bin/osascript", ["-l", "JavaScript", "-e", jxaScript, sourcePath, targetPath, String(size)], {
+    cwd: path.dirname(sourcePath),
+    env: process.env,
+    stdio: "ignore",
+  });
+  return result.status === 0 && fs.existsSync(targetPath);
 }
 
 function commandExists(command) {
