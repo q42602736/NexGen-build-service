@@ -38,6 +38,7 @@ function convertNexgenProfile(nexgen) {
   const converted = record(nexgen);
   normalizeSettingsOverride(converted);
   normalizeCloudDispatchOverride(converted);
+  normalizeNextinEncryptionOverride(converted);
   const ui = {
     ...record(converted.ui),
   };
@@ -70,6 +71,7 @@ function convertXboardToNexgen(xboard) {
     settings: getSettingsOverride(xboard),
     security: record(xboard.security),
     cloud_dispatch: getCloudDispatchOverride(xboard),
+    nextin_encryption: getNextinEncryptionOverride(xboard),
     registration_invite: record(xboard.registration_invite ?? xboard.registrationInvite),
     ui: {
       hide_traffic_details: boolOrUndefined(ui.hide_traffic_details),
@@ -130,6 +132,44 @@ function getCloudDispatchOverride(config) {
 function normalizeCloudDispatchOverride(config) {
   config.cloud_dispatch = getCloudDispatchOverride(config);
   delete config.cloudDispatch;
+}
+
+function getNextinEncryptionOverride(config) {
+  const hasSnake = Object.prototype.hasOwnProperty.call(config, "nextin_encryption");
+  const hasCamel = Object.prototype.hasOwnProperty.call(config, "nextinEncryption");
+  if (!hasSnake && !hasCamel) return disabledNextinEncryptionOverride();
+
+  const nextin = {
+    ...record(config.nextin_encryption ?? config.nextinEncryption),
+  };
+  normalizeAlias(nextin, "enable", "enabled");
+  normalizeAlias(nextin, "userAgent", "user_agent");
+  normalizeAlias(nextin, "forceFlag", "force_flag");
+
+  nextin.enabled = typeof nextin.enabled === "boolean" ? nextin.enabled : false;
+  nextin.password = nullableTextOverride(nextin.password);
+  nextin.user_agent = nullableTextOverride(nextin.user_agent);
+  nextin.force_flag = nullableTextOverride(nextin.force_flag);
+  nextin.strict = typeof nextin.strict === "boolean" ? nextin.strict : false;
+  delete nextin.enable;
+  delete nextin.userAgent;
+  delete nextin.forceFlag;
+  return nextin;
+}
+
+function normalizeNextinEncryptionOverride(config) {
+  config.nextin_encryption = getNextinEncryptionOverride(config);
+  delete config.nextinEncryption;
+}
+
+function disabledNextinEncryptionOverride() {
+  return {
+    enabled: false,
+    password: null,
+    user_agent: null,
+    force_flag: null,
+    strict: false,
+  };
 }
 
 function getSettingsOverride(config) {
