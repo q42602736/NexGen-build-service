@@ -36,6 +36,7 @@ fs.writeFileSync(outputPath, toYaml({ nexgen }));
 
 function convertNexgenProfile(nexgen) {
   const converted = record(nexgen);
+  normalizeSubscriptionOverride(converted);
   normalizeSettingsOverride(converted);
   normalizeCloudDispatchOverride(converted);
   normalizeNextinEncryptionOverride(converted);
@@ -67,7 +68,7 @@ function convertXboardToNexgen(xboard) {
     },
     subscription_cache: record(xboard.subscription_cache),
     auto_offline: record(xboard.auto_offline || xboard.offline_mode),
-    subscription: record(xboard.subscription),
+    subscription: getSubscriptionOverride(xboard),
     settings: getSettingsOverride(xboard),
     security: record(xboard.security),
     cloud_dispatch: getCloudDispatchOverride(xboard),
@@ -90,6 +91,40 @@ function convertXboardToNexgen(xboard) {
     },
   };
   return pruneEmpty(converted);
+}
+
+function getSubscriptionOverride(config) {
+  const subscription = {
+    ...record(config.subscription),
+  };
+  normalizeAlias(subscription, "customDomain", "custom_domain");
+  normalizeAlias(subscription, "customDomains", "custom_domains");
+  normalizeAlias(subscription, "customDomainTimeoutSeconds", "custom_domain_timeout_seconds");
+  normalizeAlias(subscription, "decryptKey", "decrypt_key");
+  normalizeAlias(subscription, "userAgent", "user_agent");
+  normalizeAlias(subscription, "exclusiveUserAgent", "exclusive_user_agent");
+  normalizeAlias(subscription, "preferEncrypt", "prefer_encrypt");
+  normalizeAlias(subscription, "useExclusiveMode", "use_exclusive_mode");
+
+  // 严格按当前客户档案覆写订阅域名与敏感字段，禁止回落继承仓库默认模板中的测试域名/密钥。
+  subscription.custom_domain = nullableTextOverride(subscription.custom_domain);
+  subscription.custom_domains = normalizeStringList(subscription.custom_domains);
+  subscription.decrypt_key = nullableTextOverride(subscription.decrypt_key);
+  subscription.user_agent = nullableTextOverride(subscription.user_agent);
+
+  delete subscription.customDomain;
+  delete subscription.customDomains;
+  delete subscription.customDomainTimeoutSeconds;
+  delete subscription.decryptKey;
+  delete subscription.userAgent;
+  delete subscription.exclusiveUserAgent;
+  delete subscription.preferEncrypt;
+  delete subscription.useExclusiveMode;
+  return subscription;
+}
+
+function normalizeSubscriptionOverride(config) {
+  config.subscription = getSubscriptionOverride(config);
 }
 
 function getCloudDispatchOverride(config) {
