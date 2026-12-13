@@ -176,6 +176,12 @@ func defaultProfileYaml(displayName string) string {
     enabled: false
     mode: default_when_empty
     invite_code: ""
+  nextin_encryption:
+    enabled: false
+    password: ""
+    user_agent: ""
+    force_flag: ""
+    strict: false
   remote_config:
     api_path_prefix: /api/v1
     sources:

@@ -566,6 +566,41 @@ func normalizeNexGenProfileConfig(yamlContent string) string {
 	if getMapValueNode(purchase, "quote_purchase") == nil && getMapValueNode(purchase, "quotePurchase") == nil {
 		setMapBoolValue(purchase, "quote_purchase", false)
 	}
+	nextinEncryption := getMapValueNode(nexgen, "nextin_encryption")
+	if nextinEncryption == nil {
+		if legacyNextin := getMapValueNode(nexgen, "nextinEncryption"); legacyNextin != nil {
+			nextinEncryption = cloneYamlNode(legacyNextin)
+			setMapNodeValue(nexgen, "nextin_encryption", nextinEncryption)
+		} else {
+			nextinEncryption = ensureMapValueNode(nexgen, "nextin_encryption")
+		}
+	}
+	removeMapKeys(nexgen, "nextinEncryption")
+	if getMapValueNode(nextinEncryption, "enabled") == nil {
+		legacyEnabled := getMapValueNode(nextinEncryption, "enable")
+		setMapBoolValue(nextinEncryption, "enabled", legacyEnabled != nil && strings.EqualFold(strings.TrimSpace(legacyEnabled.Value), "true"))
+	}
+	if getMapValueNode(nextinEncryption, "password") == nil {
+		setMapStringValue(nextinEncryption, "password", "")
+	}
+	if getMapValueNode(nextinEncryption, "user_agent") == nil {
+		if legacyUA := getMapValueNode(nextinEncryption, "userAgent"); legacyUA != nil {
+			setMapStringValue(nextinEncryption, "user_agent", strings.TrimSpace(legacyUA.Value))
+		} else {
+			setMapStringValue(nextinEncryption, "user_agent", "")
+		}
+	}
+	if getMapValueNode(nextinEncryption, "force_flag") == nil {
+		if legacyFlag := getMapValueNode(nextinEncryption, "forceFlag"); legacyFlag != nil {
+			setMapStringValue(nextinEncryption, "force_flag", strings.TrimSpace(legacyFlag.Value))
+		} else {
+			setMapStringValue(nextinEncryption, "force_flag", "")
+		}
+	}
+	if getMapValueNode(nextinEncryption, "strict") == nil {
+		setMapBoolValue(nextinEncryption, "strict", false)
+	}
+	removeMapKeys(nextinEncryption, "enable", "userAgent", "forceFlag")
 	if getMapValueNode(settings, "auto_test_after_login") == nil {
 		legacyAutoTestAfterLogin := getMapValueNode(settings, "autoTestAfterLogin")
 		if legacyAutoTestAfterLogin == nil {

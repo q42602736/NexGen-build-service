@@ -65,6 +65,11 @@ type ProfileFormState struct {
 	HidePageHeaderText                 bool                     `json:"hide_page_header_text"`
 	HidePurchaseCoupon                 *bool                    `json:"hide_purchase_coupon"`
 	QuotePurchase                      *bool                    `json:"quote_purchase"`
+	NextinEncryptionEnabled            *bool                    `json:"nextin_encryption_enabled"`
+	NextinEncryptionPassword           *string                  `json:"nextin_encryption_password"`
+	NextinEncryptionUserAgent          *string                  `json:"nextin_encryption_user_agent"`
+	NextinEncryptionForceFlag          *string                  `json:"nextin_encryption_force_flag"`
+	NextinEncryptionStrict             *bool                    `json:"nextin_encryption_strict"`
 	HidePlanSpeed                      bool                     `json:"hide_plan_speed"`
 	ShowIPInfo                         *bool                    `json:"show_ip_info"`
 	HomePanelDefaultLayout             string                   `json:"home_panel_default_layout"`
@@ -292,6 +297,26 @@ func mergeProfileYamlWithFormForRoot(baseYaml string, form ProfileFormState, roo
 		purchase := ensureMapValueNode(profileRoot, "purchase")
 		setMapBoolValue(purchase, "quote_purchase", *form.QuotePurchase)
 		removeMapKeys(purchase, "quotePurchase")
+	}
+	if form.NextinEncryptionEnabled != nil || form.NextinEncryptionPassword != nil || form.NextinEncryptionUserAgent != nil || form.NextinEncryptionForceFlag != nil || form.NextinEncryptionStrict != nil {
+		nextinEncryption := ensureMapValueNode(profileRoot, "nextin_encryption")
+		if form.NextinEncryptionEnabled != nil {
+			setMapBoolValue(nextinEncryption, "enabled", *form.NextinEncryptionEnabled)
+		}
+		if form.NextinEncryptionPassword != nil {
+			setMapStringValue(nextinEncryption, "password", strings.TrimSpace(*form.NextinEncryptionPassword))
+		}
+		if form.NextinEncryptionUserAgent != nil {
+			setMapStringValue(nextinEncryption, "user_agent", strings.TrimSpace(*form.NextinEncryptionUserAgent))
+		}
+		if form.NextinEncryptionForceFlag != nil {
+			setMapStringValue(nextinEncryption, "force_flag", strings.TrimSpace(*form.NextinEncryptionForceFlag))
+		}
+		if form.NextinEncryptionStrict != nil {
+			setMapBoolValue(nextinEncryption, "strict", *form.NextinEncryptionStrict)
+		}
+		removeMapKeys(nextinEncryption, "enable", "userAgent", "forceFlag")
+		removeMapKeys(profileRoot, "nextinEncryption")
 	}
 	showIPInfo := true
 	if form.ShowIPInfo != nil {

@@ -4293,6 +4293,46 @@
                                         <div class="help-text cloud-dispatch-note">客户端只使用 GTM 服务地址和查询密钥，不需要上传密钥或后台 token；会自动用 GTM 返回域名匹配订阅节点，未知运营商命中 GTM 总入口时随机选择可用分类入口。</div>
                                     </div>
                                 </div>
+                                <div class="switch-card" data-custom-feature-key="nextin_encryption" style="display:none; margin-bottom:14px;">
+                                    <div class="switch-card-header">
+                                        <span class="switch-card-label">Nextin 订阅加密（AES-256-GCM）</span>
+                                        <div class="switch-group">
+                                            <label class="switch"><input type="checkbox" id="customNextinEncryptionEnabled"><span class="slider"></span></label>
+                                            <span id="customNextinEncryptionEnabledLabel">关闭</span>
+                                        </div>
+                                    </div>
+                                    <div class="switch-card-extra cloud-dispatch-extra">
+                                        <div class="cloud-dispatch-fields">
+                                            <div class="form-group">
+                                                <label>加密密码</label>
+                                                <input type="text" id="customNextinEncryptionPassword" placeholder="与 Xboard NextinEncrypted 插件后台一致的密码">
+                                                <div class="help-text">打包时写入客户端内置配置；若同时开启了 OSS <code>nextinEncryption</code>，客户端优先使用 OSS 下发配置。</div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label>订阅 User-Agent</label>
+                                                <input type="text" id="customNextinEncryptionUserAgent" placeholder="例如：NexGenMeta/1.0.9 或 XBoardMihomo/1.0 NexGenMeta/1.0.9">
+                                                <div class="help-text">留空时沿用普通/专用订阅 UA（可配合强制加密 Flag 触发）；若开启专用模式建议填写组合 UA。</div>
+                                            </div>
+                                        </div>
+                                        <div class="cloud-dispatch-auto-section">
+                                            <div class="cloud-dispatch-auto-header">
+                                                <div class="cloud-dispatch-auto-copy">
+                                                    <div class="cloud-dispatch-auto-title">严格模式（拒收明文订阅）</div>
+                                                    <div class="cloud-dispatch-auto-hint">开启后若服务端返回明文 YAML 也拒绝，强制要求通过 AES-256-GCM 密文解密。</div>
+                                                </div>
+                                                <div class="switch-group cloud-dispatch-auto-control">
+                                                    <label class="switch"><input type="checkbox" id="customNextinEncryptionStrict"><span class="slider"></span></label>
+                                                    <span id="customNextinEncryptionStrictLabel">关闭</span>
+                                                </div>
+                                            </div>
+                                            <div class="form-group cloud-dispatch-auto-input">
+                                                <label>强制加密 Flag（可选）</label>
+                                                <input type="text" id="customNextinEncryptionForceFlag" placeholder="例如：nextinencrypted（留空不附加）">
+                                                <div class="help-text">填写后会自动给订阅地址附加 <code>?flag=值</code>（不覆盖原地址已携带的 flag）。</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
                                 </div>
                                 <div class="page-footer" style="justify-content:flex-start; gap:10px;">
                                     <button type="button" class="btn btn-primary" onclick="loadCustomTrafficBarConfig()">读取当前配置</button>
@@ -4682,6 +4722,46 @@
                                             <div id="remoteConfigNodeAddressReplacementRows"></div>
                                             <button type="button" class="btn btn-primary" id="addRemoteConfigNodeAddressReplacementBtn" style="margin-top:10px;">+ 添加映射</button>
                                             <div class="help-text">左侧填写订阅中的虚假入口，右侧填写真实域名或 IP。只替换节点内匹配的地址字段，不改节点名称、密码或规则。</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="section" style="margin-top: 20px; margin-bottom: 10px;">
+                                    <div class="section-title">Nextin 订阅加密（nextinEncryption）</div>
+                                    <div class="help-text" style="margin-bottom:14px;">独立适配 Xboard <code>NextinEncrypted</code> 插件（AES-256-GCM）。当 OSS 与 App 内置配置同时开启时，客户端优先使用 OSS 下发的配置；建议配合下方“加密与密钥”对 OSS 配置文件加密，确保密码传输与存储安全。</div>
+                                    <div class="switch-card" style="margin-bottom:12px;">
+                                        <div class="switch-card-header">
+                                            <span class="switch-card-label">启用 OSS Nextin 订阅加密</span>
+                                            <div class="switch-group">
+                                                <label class="switch"><input type="checkbox" id="remoteConfigNextinEncryptionEnabled"><span class="slider"></span></label>
+                                                <span id="remoteConfigNextinEncryptionEnabledLabel">关闭</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div id="remoteConfigNextinEncryptionFields" style="display:none;">
+                                        <div class="form-row-2">
+                                            <div class="form-group">
+                                                <label>加密密码（password）</label>
+                                                <input type="text" id="remoteConfigNextinEncryptionPassword" placeholder="与 Xboard 插件后台一致的 AES-256-GCM 加密密码">
+                                            </div>
+                                            <div class="form-group">
+                                                <label>订阅 User-Agent（userAgent）</label>
+                                                <input type="text" id="remoteConfigNextinEncryptionUserAgent" placeholder="例如：NexGenMeta/1.0.9 或 XBoardMihomo/1.0 NexGenMeta/1.0.9">
+                                            </div>
+                                        </div>
+                                        <div class="form-row-2">
+                                            <div class="form-group">
+                                                <label>强制加密 Flag（forceFlag，可选）</label>
+                                                <input type="text" id="remoteConfigNextinEncryptionForceFlag" placeholder="留空不附加，例如：nextinencrypted">
+                                            </div>
+                                            <div class="form-group">
+                                                <label>严格模式（strict）</label>
+                                                <div class="switch-group" style="height:40px;">
+                                                    <label class="switch"><input type="checkbox" id="remoteConfigNextinEncryptionStrict"><span class="slider"></span></label>
+                                                    <span id="remoteConfigNextinEncryptionStrictLabel">关闭</span>
+                                                </div>
+                                                <div class="help-text">开启后拒收明文 YAML，强制要求 AES-256-GCM 密文解密。</div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -6788,6 +6868,8 @@
             setCustomFeatureSwitchValue('registrationInviteLinkEnabled', !!data.registration_invite_link_enabled);
             setCustomFeatureSwitchValue('cloudDispatchEnabled', !!data.cloud_dispatch_enabled);
             setCustomFeatureSwitchValue('cloudDispatchAutoEnabled', !!data.cloud_dispatch_auto_enabled);
+            setCustomFeatureSwitchValue('customNextinEncryptionEnabled', !!data.nextin_encryption_enabled);
+            setCustomFeatureSwitchValue('customNextinEncryptionStrict', !!data.nextin_encryption_strict);
             var subscriptionStatusOfficialUrl = document.getElementById('subscriptionStatusOfficialUrl');
             if (subscriptionStatusOfficialUrl) {
                 subscriptionStatusOfficialUrl.value = data.subscription_status_official_url || '';
@@ -6819,6 +6901,18 @@
             var cloudDispatchFallbackRetryMinutes = document.getElementById('cloudDispatchFallbackRetryMinutes');
             if (cloudDispatchFallbackRetryMinutes) {
                 cloudDispatchFallbackRetryMinutes.value = data.cloud_dispatch_fallback_retry_minutes || 5;
+            }
+            var customNextinEncryptionPassword = document.getElementById('customNextinEncryptionPassword');
+            if (customNextinEncryptionPassword) {
+                customNextinEncryptionPassword.value = data.nextin_encryption_password || '';
+            }
+            var customNextinEncryptionUserAgent = document.getElementById('customNextinEncryptionUserAgent');
+            if (customNextinEncryptionUserAgent) {
+                customNextinEncryptionUserAgent.value = data.nextin_encryption_user_agent || '';
+            }
+            var customNextinEncryptionForceFlag = document.getElementById('customNextinEncryptionForceFlag');
+            if (customNextinEncryptionForceFlag) {
+                customNextinEncryptionForceFlag.value = data.nextin_encryption_force_flag || '';
             }
             syncCustomUIColorFeatureVisibility();
             refreshCustomFeatureOverview();
@@ -6923,7 +7017,9 @@
                 'registrationInviteEnabled',
                 'registrationInviteLinkEnabled',
                 'cloudDispatchEnabled',
-                'cloudDispatchAutoEnabled'
+                'cloudDispatchAutoEnabled',
+                'customNextinEncryptionEnabled',
+                'customNextinEncryptionStrict'
             ].forEach(function(id) {
                 var input = document.getElementById(id);
                 if (!input) return;
@@ -7073,6 +7169,11 @@
             var cloudDispatchAutoEnabled = !!document.getElementById('cloudDispatchAutoEnabled').checked;
             var cloudDispatchAutoIntervalMinutes = parseInt(document.getElementById('cloudDispatchAutoIntervalMinutes').value || '5', 10) || 5;
             var cloudDispatchFallbackRetryMinutes = parseInt(document.getElementById('cloudDispatchFallbackRetryMinutes').value || '5', 10) || 5;
+            var nextinEncryptionEnabled = !!document.getElementById('customNextinEncryptionEnabled').checked;
+            var nextinEncryptionPassword = String(document.getElementById('customNextinEncryptionPassword').value || '').trim();
+            var nextinEncryptionUserAgent = String(document.getElementById('customNextinEncryptionUserAgent').value || '').trim();
+            var nextinEncryptionForceFlag = String(document.getElementById('customNextinEncryptionForceFlag').value || '').trim();
+            var nextinEncryptionStrict = !!document.getElementById('customNextinEncryptionStrict').checked;
 
             if (!profileName) {
                 setCustomTrafficBarStatus('请先在左侧选择要操作的配置档案', 'error');
@@ -7122,6 +7223,10 @@
                 setCustomTrafficBarStatus('开启自定义邀请链接时，请填写 http:// 或 https:// 开头的邀请链接地址', 'error');
                 return;
             }
+            if (isCustomUIColorFeatureVisible('nextin_encryption') && nextinEncryptionEnabled && !nextinEncryptionPassword) {
+                setCustomTrafficBarStatus('开启 Nextin 订阅加密时，请填写加密密码', 'error');
+                return;
+            }
             setCustomTrafficBarStatus('正在写入公共配置...', 'info');
             try {
                 var response = await api('PUT', appendBuildClientQuery('/custom-features/ui-colors'), {
@@ -7163,7 +7268,12 @@
                     cloud_dispatch_query_secret: cloudDispatchQuerySecret,
                     cloud_dispatch_auto_enabled: cloudDispatchAutoEnabled,
                     cloud_dispatch_auto_interval_minutes: cloudDispatchAutoIntervalMinutes,
-                    cloud_dispatch_fallback_retry_minutes: cloudDispatchFallbackRetryMinutes
+                    cloud_dispatch_fallback_retry_minutes: cloudDispatchFallbackRetryMinutes,
+                    nextin_encryption_enabled: nextinEncryptionEnabled,
+                    nextin_encryption_password: nextinEncryptionPassword,
+                    nextin_encryption_user_agent: nextinEncryptionUserAgent,
+                    nextin_encryption_force_flag: nextinEncryptionForceFlag,
+                    nextin_encryption_strict: nextinEncryptionStrict
                 });
                 if (!response) return;
                 var data = await response.json();
@@ -7239,7 +7349,8 @@
             'sspanel_node_page_parse',
             'registration_invite',
             'custom_invite_link',
-            'cloud_dispatch'
+            'cloud_dispatch',
+            'nextin_encryption'
         ];
         var CUSTOM_TRAFFIC_BAR_CODE_STORAGE_KEY = 'nexgen_custom_traffic_bar_code_v1';
         var sources = [];
@@ -7978,6 +8089,12 @@
                 '    invite_code: ""',
                 '    link_enabled: false',
                 '    link_base_url: ""',
+                '  nextin_encryption:',
+                '    enabled: false',
+                '    password: ""',
+                '    user_agent: ""',
+                '    force_flag: ""',
+                '    strict: false',
                 '  remote_config:',
                 '    api_path_prefix: /api/v1',
                 '    sources:',
@@ -10631,6 +10748,54 @@
             return { enabled: enabled, mappings: mappings };
         }
 
+        function setRemoteConfigNextinEncryptionFieldsVisible(visible) {
+            var panel = document.getElementById('remoteConfigNextinEncryptionFields');
+            if (panel) panel.style.display = visible ? 'block' : 'none';
+        }
+
+        function setRemoteConfigNextinEncryptionFormValues(value) {
+            var source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+            var enabled = source.enabled === true || source.enable === true;
+            var strict = source.strict === true;
+            var enabledInput = document.getElementById('remoteConfigNextinEncryptionEnabled');
+            var enabledLabel = document.getElementById('remoteConfigNextinEncryptionEnabledLabel');
+            var passwordInput = document.getElementById('remoteConfigNextinEncryptionPassword');
+            var userAgentInput = document.getElementById('remoteConfigNextinEncryptionUserAgent');
+            var forceFlagInput = document.getElementById('remoteConfigNextinEncryptionForceFlag');
+            var strictInput = document.getElementById('remoteConfigNextinEncryptionStrict');
+            var strictLabel = document.getElementById('remoteConfigNextinEncryptionStrictLabel');
+            if (enabledInput) enabledInput.checked = enabled;
+            if (enabledLabel) enabledLabel.textContent = enabled ? '开启' : '关闭';
+            if (passwordInput) passwordInput.value = typeof source.password === 'string' ? source.password : '';
+            var ua = source.userAgent !== undefined ? source.userAgent : source.user_agent;
+            if (userAgentInput) userAgentInput.value = typeof ua === 'string' ? ua : '';
+            var flag = source.forceFlag !== undefined ? source.forceFlag : source.force_flag;
+            if (forceFlagInput) forceFlagInput.value = typeof flag === 'string' ? flag : '';
+            if (strictInput) strictInput.checked = strict;
+            if (strictLabel) strictLabel.textContent = strict ? '开启' : '关闭';
+            setRemoteConfigNextinEncryptionFieldsVisible(enabled);
+        }
+
+        function buildRemoteConfigNextinEncryption(requireComplete) {
+            var enabledInput = document.getElementById('remoteConfigNextinEncryptionEnabled');
+            var enabled = !!(enabledInput && enabledInput.checked);
+            var password = String((document.getElementById('remoteConfigNextinEncryptionPassword') || {}).value || '').trim();
+            var userAgent = String((document.getElementById('remoteConfigNextinEncryptionUserAgent') || {}).value || '').trim();
+            var forceFlag = String((document.getElementById('remoteConfigNextinEncryptionForceFlag') || {}).value || '').trim();
+            var strictInput = document.getElementById('remoteConfigNextinEncryptionStrict');
+            var strict = !!(strictInput && strictInput.checked);
+            if (enabled && requireComplete && !password) {
+                throw new Error('开启 OSS Nextin 订阅加密时必须填写加密密码');
+            }
+            return {
+                enabled: enabled,
+                password: password,
+                userAgent: userAgent,
+                forceFlag: forceFlag,
+                strict: strict
+            };
+        }
+
         function copyRemoteConfigObject(value) {
             return value && typeof value === 'object' && !Array.isArray(value) ? Object.assign({}, value) : {};
         }
@@ -10815,7 +10980,9 @@
                 clientProxy: buildRemoteConfigClientProxy(!!requireComplete),
                 subscriptionExtension: buildRemoteConfigSubscriptionExtension(!!requireComplete),
                 // 订阅节点虚假入口映射由 OSS 下发，默认关闭；客户端按 mappings 替换节点内地址字段。
-                nodeAddressReplacement: buildRemoteConfigNodeAddressReplacement(!!requireComplete)
+                nodeAddressReplacement: buildRemoteConfigNodeAddressReplacement(!!requireComplete),
+                // Nextin 订阅加密支持由 OSS 下发，且优先于 App 内置配置。
+                nextinEncryption: buildRemoteConfigNextinEncryption(!!requireComplete)
             });
             applyRemoteConfigLinkOverrides(result, !!requireComplete);
             return result;
@@ -10953,10 +11120,38 @@
                 });
             }
             if (addNodeAddressRowButton) addNodeAddressRowButton.addEventListener('click', addRemoteConfigNodeAddressReplacementRow);
+            var nextinEnabledInput = document.getElementById('remoteConfigNextinEncryptionEnabled');
+            if (nextinEnabledInput) {
+                nextinEnabledInput.addEventListener('change', function() {
+                    var label = document.getElementById('remoteConfigNextinEncryptionEnabledLabel');
+                    if (label) label.textContent = this.checked ? '开启' : '关闭';
+                    setRemoteConfigNextinEncryptionFieldsVisible(this.checked);
+                    handleRemoteConfigFormInput();
+                });
+            }
+            var nextinStrictInput = document.getElementById('remoteConfigNextinEncryptionStrict');
+            if (nextinStrictInput) {
+                nextinStrictInput.addEventListener('change', function() {
+                    var label = document.getElementById('remoteConfigNextinEncryptionStrictLabel');
+                    if (label) label.textContent = this.checked ? '开启' : '关闭';
+                    handleRemoteConfigFormInput();
+                });
+            }
+            [
+                'remoteConfigNextinEncryptionPassword',
+                'remoteConfigNextinEncryptionUserAgent',
+                'remoteConfigNextinEncryptionForceFlag'
+            ].forEach(function(id) {
+                var input = document.getElementById(id);
+                if (!input) return;
+                input.addEventListener('input', handleRemoteConfigFormInput);
+                input.addEventListener('change', handleRemoteConfigFormInput);
+            });
             setRemoteConfigSupportFormValues([]);
             setRemoteConfigClientProxyFormValues({});
             setRemoteConfigSubscriptionExtensionFormValues({});
             setRemoteConfigNodeAddressReplacementFormValues({});
+            setRemoteConfigNextinEncryptionFormValues({});
             if (fileInput) {
                 fileInput.addEventListener('change', handleRemoteConfigFileUpload);
             }
@@ -11248,6 +11443,7 @@
             setRemoteConfigClientProxyFormValues(data.clientProxy || data.client_proxy);
             setRemoteConfigSubscriptionExtensionFormValues(data.subscriptionExtension || data.subscription_extension);
             setRemoteConfigNodeAddressReplacementFormValues(data.nodeAddressReplacement || data.node_address_replacement);
+            setRemoteConfigNextinEncryptionFormValues(data.nextinEncryption || data.nextin_encryption);
             setRemoteConfigLinkOverrideFormValues(data);
             remoteConfigEncryptedData = '';
             renderRemoteConfigPanels();

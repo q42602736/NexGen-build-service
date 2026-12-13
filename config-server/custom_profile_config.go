@@ -56,6 +56,11 @@ type UIColorCustomConfig struct {
 	RegistrationInviteLinkEnabled        bool     `json:"registration_invite_link_enabled"`
 	RegistrationInviteLinkBaseURL        string   `json:"registration_invite_link_base_url"`
 	QuotePurchase                        bool     `json:"quote_purchase"`
+	NextinEncryptionEnabled              bool     `json:"nextin_encryption_enabled"`
+	NextinEncryptionPassword             string   `json:"nextin_encryption_password"`
+	NextinEncryptionUserAgent            string   `json:"nextin_encryption_user_agent"`
+	NextinEncryptionForceFlag            string   `json:"nextin_encryption_force_flag"`
+	NextinEncryptionStrict               bool     `json:"nextin_encryption_strict"`
 }
 
 const (
@@ -89,6 +94,7 @@ const (
 	customFeatureRegistrationInvite                   = "registration_invite"
 	customFeatureCustomInviteLink                     = "custom_invite_link"
 	customFeatureQuotePurchase                        = "quote_purchase"
+	customFeatureNextinEncryption                     = "nextin_encryption"
 	registrationInviteModeDefaultWhenEmpty            = "default_when_empty"
 	registrationInviteModeForceOverride               = "force_override"
 )
@@ -126,6 +132,7 @@ var (
 		customFeatureRegistrationInvite,
 		customFeatureCustomInviteLink,
 		customFeatureQuotePurchase,
+		customFeatureNextinEncryption,
 	}
 )
 
@@ -442,6 +449,10 @@ func filterAllowedUIColorFeatureKeysForClient(featureKeys []string, client strin
 		if featureKey == customFeatureQuotePurchase && client != buildClientLegacy {
 			continue
 		}
+		// Nextin 订阅加密支持 Flutter 老客户端和 NexGen React 客户端。
+		if featureKey == customFeatureNextinEncryption && client != buildClientLegacy {
+			continue
+		}
 		if client != buildClientLegacy {
 			if featureKey == customFeatureRegistrationInvite || featureKey == customFeatureCustomInviteLink {
 				continue
@@ -718,6 +729,24 @@ func readProfileUIColorCustomConfig(yamlContent string) (UIColorCustomConfig, er
 		}
 	}
 
+	nextinEncryption := getMapValueNode(profileRoot, "nextin_encryption")
+	if nextinEncryption == nil {
+		nextinEncryption = getMapValueNode(profileRoot, "nextinEncryption")
+	}
+	if nextinEncryption != nil {
+		if enabledNode := getMapValueNode(nextinEncryption, "enabled"); enabledNode != nil {
+			result.NextinEncryptionEnabled = strings.EqualFold(strings.TrimSpace(enabledNode.Value), "true")
+		} else if enabledNode := getMapValueNode(nextinEncryption, "enable"); enabledNode != nil {
+			result.NextinEncryptionEnabled = strings.EqualFold(strings.TrimSpace(enabledNode.Value), "true")
+		}
+		result.NextinEncryptionPassword = readMapStringValue(nextinEncryption, "password")
+		result.NextinEncryptionUserAgent = readMapStringValue(nextinEncryption, "user_agent", "userAgent")
+		result.NextinEncryptionForceFlag = readMapStringValue(nextinEncryption, "force_flag", "forceFlag")
+		if strictNode := getMapValueNode(nextinEncryption, "strict"); strictNode != nil {
+			result.NextinEncryptionStrict = strings.EqualFold(strings.TrimSpace(strictNode.Value), "true")
+		}
+	}
+
 	return result, nil
 }
 
@@ -821,6 +850,14 @@ func writeProfileUIColorCustomConfig(yamlContent string, config UIColorCustomCon
 	setOrRemoveMapStringValue(registrationInvite, "link_base_url", config.RegistrationInviteLinkBaseURL, "linkBaseUrl")
 	removeMapKeys(registrationInvite, "invite_link", "inviteLink", "linkEnabled", "invite_link_enabled", "inviteLinkEnabled", "invite_link_base_url", "inviteLinkBaseUrl")
 	removeMapKeys(profileRoot, "registrationInvite")
+	nextinEncryption := ensureMapValueNode(profileRoot, "nextin_encryption")
+	setMapBoolValue(nextinEncryption, "enabled", config.NextinEncryptionEnabled)
+	setMapStringValue(nextinEncryption, "password", strings.TrimSpace(config.NextinEncryptionPassword))
+	setMapStringValue(nextinEncryption, "user_agent", strings.TrimSpace(config.NextinEncryptionUserAgent))
+	setMapStringValue(nextinEncryption, "force_flag", strings.TrimSpace(config.NextinEncryptionForceFlag))
+	setMapBoolValue(nextinEncryption, "strict", config.NextinEncryptionStrict)
+	removeMapKeys(nextinEncryption, "enable", "userAgent", "forceFlag")
+	removeMapKeys(profileRoot, "nextinEncryption")
 
 	var buf bytes.Buffer
 	encoder := yaml.NewEncoder(&buf)
@@ -941,6 +978,11 @@ func (h *Handlers) GetPublicUIColorCustomConfig(w http.ResponseWriter, r *http.R
 		"registration_invite_link_enabled":         config.RegistrationInviteLinkEnabled,
 		"registration_invite_link_base_url":        config.RegistrationInviteLinkBaseURL,
 		"quote_purchase":                           config.QuotePurchase,
+		"nextin_encryption_enabled":                config.NextinEncryptionEnabled,
+		"nextin_encryption_password":               config.NextinEncryptionPassword,
+		"nextin_encryption_user_agent":             config.NextinEncryptionUserAgent,
+		"nextin_encryption_force_flag":             config.NextinEncryptionForceFlag,
+		"nextin_encryption_strict":                 config.NextinEncryptionStrict,
 	})
 }
 
@@ -992,6 +1034,11 @@ func (h *Handlers) SavePublicUIColorCustomConfig(w http.ResponseWriter, r *http.
 		RegistrationInviteLinkEnabled        bool     `json:"registration_invite_link_enabled"`
 		RegistrationInviteLinkBaseURL        string   `json:"registration_invite_link_base_url"`
 		QuotePurchase                        bool     `json:"quote_purchase"`
+		NextinEncryptionEnabled              bool     `json:"nextin_encryption_enabled"`
+		NextinEncryptionPassword             string   `json:"nextin_encryption_password"`
+		NextinEncryptionUserAgent            string   `json:"nextin_encryption_user_agent"`
+		NextinEncryptionForceFlag            string   `json:"nextin_encryption_force_flag"`
+		NextinEncryptionStrict               bool     `json:"nextin_encryption_strict"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, "请求格式错误", http.StatusBadRequest)
@@ -1131,6 +1178,13 @@ func (h *Handlers) SavePublicUIColorCustomConfig(w http.ResponseWriter, r *http.
 		jsonError(w, "开启自定义邀请链接时必须填写邀请链接地址", http.StatusBadRequest)
 		return
 	}
+	normalizedNextinEncryptionPassword := strings.TrimSpace(req.NextinEncryptionPassword)
+	normalizedNextinEncryptionUserAgent := strings.TrimSpace(req.NextinEncryptionUserAgent)
+	normalizedNextinEncryptionForceFlag := strings.TrimSpace(req.NextinEncryptionForceFlag)
+	if isUIColorFeatureAllowed(allowedFeatureKeys, customFeatureNextinEncryption) && req.NextinEncryptionEnabled && normalizedNextinEncryptionPassword == "" {
+		jsonError(w, "开启 Nextin 订阅加密时必须填写加密密码", http.StatusBadRequest)
+		return
+	}
 
 	yamlContent, _, _, exists, err := h.getStoredProfileForClient(client, profileName)
 	if err != nil {
@@ -1257,6 +1311,13 @@ func (h *Handlers) SavePublicUIColorCustomConfig(w http.ResponseWriter, r *http.
 	if isUIColorFeatureAllowed(allowedFeatureKeys, customFeatureQuotePurchase) {
 		targetConfig.QuotePurchase = req.QuotePurchase
 	}
+	if isUIColorFeatureAllowed(allowedFeatureKeys, customFeatureNextinEncryption) {
+		targetConfig.NextinEncryptionEnabled = req.NextinEncryptionEnabled
+		targetConfig.NextinEncryptionPassword = normalizedNextinEncryptionPassword
+		targetConfig.NextinEncryptionUserAgent = normalizedNextinEncryptionUserAgent
+		targetConfig.NextinEncryptionForceFlag = normalizedNextinEncryptionForceFlag
+		targetConfig.NextinEncryptionStrict = req.NextinEncryptionStrict
+	}
 
 	var updatedYaml string
 	var patchErr error
@@ -1342,5 +1403,10 @@ func (h *Handlers) SavePublicUIColorCustomConfig(w http.ResponseWriter, r *http.
 		"registration_invite_link_enabled":         targetConfig.RegistrationInviteLinkEnabled,
 		"registration_invite_link_base_url":        targetConfig.RegistrationInviteLinkBaseURL,
 		"quote_purchase":                           targetConfig.QuotePurchase,
+		"nextin_encryption_enabled":                targetConfig.NextinEncryptionEnabled,
+		"nextin_encryption_password":               targetConfig.NextinEncryptionPassword,
+		"nextin_encryption_user_agent":             targetConfig.NextinEncryptionUserAgent,
+		"nextin_encryption_force_flag":             targetConfig.NextinEncryptionForceFlag,
+		"nextin_encryption_strict":                 targetConfig.NextinEncryptionStrict,
 	})
 }
