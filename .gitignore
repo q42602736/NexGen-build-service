@@ -93,16 +93,18 @@ node_modules/
 vendor/
 
 # ============================================
-# config-server 敏感/生成文件
+# config-server 白名单控制（公开仓仅放行普通用户前端资源，排除全部 Go 后端、脚本、管理后台与收款页）
 # ============================================
-config-server/
-config-server/.env
-config-server/data/
-config-server/config-server
-config-server/xboard-config-server
-config-server/nexgen-client
-config-server/dist/
-config-server/secure_log_decrypt.go
+config-server/*
+!config-server/web/
+config-server/web/*
+!config-server/web/index.html
+!config-server/web/clients.html
+!config-server/web/editor.html
+!config-server/web/editor-nexgen.html
+!config-server/web/theme.css
+!config-server/web/assets/
+.codegraph/
 .serena/
 .ace-tool/
 .keys-tmp/

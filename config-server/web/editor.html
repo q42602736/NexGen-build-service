@@ -3304,6 +3304,7 @@
         html[data-init-section="remoteConfigTool"] #remoteConfigToolSection,
         html[data-init-section="basic"] #basicSection,
         html[data-init-section="uiSettings"] #uiSettingsSection,
+        html[data-init-section="featureModules"] #featureModulesSection,
         html[data-init-section="customFeatures"] #customFeaturesSection,
         html[data-init-section="subscription"] #subscriptionSection,
         html[data-init-section="sources"] #sourcesSection,
@@ -3314,6 +3315,7 @@
         html[data-init-section="remoteConfigTool"] .nav-item[data-section="remoteConfigTool"],
         html[data-init-section="basic"] .nav-item[data-section="basic"],
         html[data-init-section="uiSettings"] .nav-item[data-section="uiSettings"],
+        html[data-init-section="featureModules"] .nav-item[data-section="featureModules"],
         html[data-init-section="customFeatures"] .nav-item[data-section="customFeatures"],
         html[data-init-section="subscription"] .nav-item[data-section="subscription"],
         html[data-init-section="sources"] .nav-item[data-section="sources"],
@@ -3327,7 +3329,7 @@
     </style>
     <script>
         (function() {
-            var allowed = { remoteConfigTool: 1, basic: 1, uiSettings: 1, customFeatures: 1, subscription: 1, sources: 1, updates: 1, build: 1 };
+            var allowed = { remoteConfigTool: 1, basic: 1, uiSettings: 1, featureModules: 1, customFeatures: 1, subscription: 1, sources: 1, updates: 1, build: 1 };
             var target = '';
             try { target = String(window.location.hash || '').replace(/^#/, '').trim(); } catch (e) {}
             if (!allowed[target]) {
@@ -3385,13 +3387,17 @@
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 5a2 2 0 012-2h8a2 2 0 012 2v1a1 1 0 11-2 0V5H6v2h8a2 2 0 012 2v1a1 1 0 11-2 0V9H6v2h8a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-1a1 1 0 112 0v1h8v-2H6a2 2 0 01-2-2v-2a2 2 0 012-2h8V5H6v1a1 1 0 11-2 0V5z" clip-rule="evenodd"/></svg>
                     UI 设置
                 </div>
+                <div class="nav-item" data-section="featureModules" onclick="switchSection('featureModules')">
+                    <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                    功能与工具
+                </div>
                 <div class="nav-item" data-section="customFeatures" onclick="switchSection('customFeatures')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 01.894.553l1.382 2.764 3.049.443a1 1 0 01.554 1.706l-2.205 2.149.52 3.037a1 1 0 01-1.45 1.054L10 12.347l-2.724 1.432a1 1 0 01-1.45-1.054l.52-3.037L4.141 7.466a1 1 0 01.554-1.706l3.049-.443 1.382-2.764A1 1 0 0110 2zm0 3.236L9.236 6.76a1 1 0 01-.753.547l-1.681.244 1.217 1.187a1 1 0 01.288.885l-.287 1.673 1.504-.791a1 1 0 01.93 0l1.504.791-.287-1.673a1 1 0 01.288-.885l1.217-1.187-1.681-.244a1 1 0 01-.753-.547L10 5.236z" clip-rule="evenodd"/></svg>
                     自定义功能
                 </div>
                 <div class="nav-item" data-section="subscription" onclick="switchSection('subscription')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>
-                    订阅设置
+                    代理与订阅
                 </div>
                 <div class="nav-item" data-section="sources" onclick="switchSection('sources')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path d="M5.5 16a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 16h-8z"/></svg>
@@ -3510,12 +3516,12 @@
                     <div class="page-header">
                         <div class="page-header-content">
                             <h2>UI 设置</h2>
-                            <p class="subtitle">统一管理首页布局、标签页、导航入口与公告等界面行为配置</p>
+                            <p class="subtitle">仅管理界面风格、配色、首页布局与页面元素显隐</p>
                         </div>
                     </div>
                     <div class="editor-container">
                         <div class="section">
-                            <div class="section-title">界面行为</div>
+                            <div class="section-title">外观与主题</div>
                             <div class="form-group" style="margin-top:16px;">
                                 <label for="uiVariant">UI 构建变体</label>
                                 <select id="uiVariant" data-custom-select>
@@ -3541,7 +3547,7 @@
                             </div>
                         </div>
                         <div class="section">
-                            <div class="section-title">首页与界面布局</div>
+                            <div class="section-title">布局与页面显隐</div>
                             <div id="homePanelLayoutControls">
                             <div class="form-group">
                                 <label>首页面板布局</label>
@@ -3597,16 +3603,6 @@
                             </div>
                             <div class="switch-card" style="margin-top:16px;">
                                 <div class="switch-card-header">
-                                    <span class="switch-card-label">显示 Metron 专用节点</span>
-                                    <div class="switch-group">
-                                        <label class="switch"><input type="checkbox" id="showDedicatedNodes"><span class="slider"></span></label>
-                                        <span id="showDedicatedNodesLabel">关闭</span>
-                                    </div>
-                                </div>
-                                <div class="help-text">默认关闭并隐藏专用节点页面；开启后，Metron SSPanel 客户端会显示专用节点入口和页面。</div>
-                            </div>
-                            <div class="switch-card" style="margin-top:16px;">
-                                <div class="switch-card-header">
                                     <span class="switch-card-label">显示加速后 IP 信息</span>
                                     <div class="switch-group">
                                         <label class="switch"><input type="checkbox" id="showIpInfo" checked><span class="slider"></span></label>
@@ -3615,7 +3611,10 @@
                                 </div>
                                 <div class="help-text">开启后，首页加速按钮下方会显示当前公网 IP；关闭后隐藏检测中、超时和 IP 文本。</div>
                             </div>
-                            <div class="switch-card" style="margin-top:16px;">
+                        </div>
+                        <div class="section">
+                            <div class="section-title">卡片与数值展示</div>
+                            <div class="switch-card">
                                 <div class="switch-card-header">
                                     <span class="switch-card-label">延迟显示调整</span>
                                     <div class="switch-group">
@@ -3631,7 +3630,25 @@
                                 </div>
                                 <div class="help-text">测速后显示值会按百分比降低。兼容旧写法 <code>latency_reduction: 90</code>，保存时统一写为新格式。</div>
                             </div>
-                            <div class="switch-card" style="margin-top:16px;">
+                        </div>
+                    </div>
+                    <div class="page-footer">
+                        <button type="button" class="btn btn-success page-save-btn" onclick="showSaveProfileInput()">保存当前档案</button>
+                    </div>
+                </div>
+
+                <!-- 功能与工具 -->
+                <div class="content-section" id="featureModulesSection">
+                    <div class="page-header">
+                        <div class="page-header-content">
+                            <h2>功能与工具</h2>
+                            <p class="subtitle">管理消息互动、面板插件功能、客服入口及客户端实用工具箱</p>
+                        </div>
+                    </div>
+                    <div class="editor-container">
+                        <div class="section">
+                            <div class="section-title">消息与运营插件</div>
+                            <div class="switch-card">
                                 <div class="switch-card-header">
                                     <span class="switch-card-label">首页自动弹出公告</span>
                                     <div class="switch-group">
@@ -3640,49 +3657,6 @@
                                     </div>
                                 </div>
                                 <div class="help-text">启用后，进入软件首页且存在可见公告时，会自动打开公告详情。</div>
-                            </div>
-                        </div>
-                        <div class="section">
-                            <div class="section-title">功能入口</div>
-                            <div class="switch-card">
-                                <div class="switch-card-header">
-                                    <span class="switch-card-label">显示分流组自定义规则入口</span>
-                                    <div class="switch-group">
-                                        <label class="switch"><input type="checkbox" id="showCustomRuleEntry" checked><span class="slider"></span></label>
-                                        <span id="showCustomRuleEntryLabel">开启</span>
-                                    </div>
-                                </div>
-                                <div class="help-text">控制桌面端和 Android 手机分流组弹窗里的“自定义规则”入口显示；关闭后会隐藏该入口。</div>
-                            </div>
-                            <div class="switch-card" data-ui-variant="legacy-only" style="margin-top:16px;">
-                                <div class="switch-card-header">
-                                    <span class="switch-card-label">显示登录注册页客服入口</span>
-                                    <div class="switch-group">
-                                        <label class="switch"><input type="checkbox" id="authPagesSupportShowButton"><span class="slider"></span></label>
-                                        <span id="authPagesSupportShowButtonLabel">关闭</span>
-                                    </div>
-                                </div>
-                                <div class="help-text">控制桌面端和 Android 登录页、注册页右下角客服入口显示；仅对可直接打开的客服类型生效。</div>
-                            </div>
-                            <div class="switch-card" style="margin-top:16px;">
-                                <div class="switch-card-header">
-                                    <span class="switch-card-label">显示礼品卡按钮</span>
-                                    <div class="switch-group">
-                                        <label class="switch"><input type="checkbox" id="giftCardShowButton"><span class="slider"></span></label>
-                                        <span id="giftCardShowButtonLabel">关闭</span>
-                                    </div>
-                                </div>
-                                <div class="help-text">仅 XBoard / V2Board 后端面板支持；关闭后将隐藏桌面端和移动端导航中的礼品卡入口按钮。</div>
-                            </div>
-                            <div class="switch-card" style="margin-top:16px;">
-                                <div class="switch-card-header">
-                                    <span class="switch-card-label">显示签到按钮</span>
-                                    <div class="switch-group">
-                                        <label class="switch"><input type="checkbox" id="checkinShowButton"><span class="slider"></span></label>
-                                        <span id="checkinShowButtonLabel">关闭</span>
-                                    </div>
-                                </div>
-                                <div class="help-text">仅用于 main 分支对接 XBoard 面板。开启前请确认你的 XBoard 已安装并启用 <code>DailyCheckin</code> 这类签到插件，否则客户端只会显示按钮，实际无法签到。</div>
                             </div>
                             <div class="switch-card" style="margin-top:16px;">
                                 <div class="switch-card-header">
@@ -3699,6 +3673,62 @@
                                     </div>
                                 </div>
                                 <div class="help-text">仅用于 main 分支对接 XBoard 面板，新旧两套 UI 均支持。开启前请确认你的 XBoard 已安装并启用 <code>DirectMessage</code> 定向站内信插件；关闭后客户端将完全隐藏入口且不轮询。</div>
+                            </div>
+                            <div class="switch-card" style="margin-top:16px;">
+                                <div class="switch-card-header">
+                                    <span class="switch-card-label">显示签到按钮</span>
+                                    <div class="switch-group">
+                                        <label class="switch"><input type="checkbox" id="checkinShowButton"><span class="slider"></span></label>
+                                        <span id="checkinShowButtonLabel">关闭</span>
+                                    </div>
+                                </div>
+                                <div class="help-text">仅用于 main 分支对接 XBoard 面板。开启前请确认你的 XBoard 已安装并启用 <code>DailyCheckin</code> 这类签到插件，否则客户端只会显示按钮，实际无法签到。</div>
+                            </div>
+                            <div class="switch-card" style="margin-top:16px;">
+                                <div class="switch-card-header">
+                                    <span class="switch-card-label">显示礼品卡按钮</span>
+                                    <div class="switch-group">
+                                        <label class="switch"><input type="checkbox" id="giftCardShowButton"><span class="slider"></span></label>
+                                        <span id="giftCardShowButtonLabel">关闭</span>
+                                    </div>
+                                </div>
+                                <div class="help-text">仅 XBoard / V2Board 后端面板支持；关闭后将隐藏桌面端和移动端导航中的礼品卡入口按钮。</div>
+                            </div>
+                            <div class="switch-card" style="margin-top:16px;">
+                                <div class="switch-card-header">
+                                    <span class="switch-card-label">显示 Metron 专用节点</span>
+                                    <div class="switch-group">
+                                        <label class="switch"><input type="checkbox" id="showDedicatedNodes"><span class="slider"></span></label>
+                                        <span id="showDedicatedNodesLabel">关闭</span>
+                                    </div>
+                                </div>
+                                <div class="help-text">默认关闭并隐藏专用节点页面；开启后，Metron SSPanel 客户端会显示专用节点入口和页面。</div>
+                            </div>
+                        </div>
+                        <div class="section">
+                            <div class="section-title">客服与社区入口</div>
+                            <div class="switch-card" data-ui-variant="legacy-only">
+                                <div class="switch-card-header">
+                                    <span class="switch-card-label">显示登录注册页客服入口</span>
+                                    <div class="switch-group">
+                                        <label class="switch"><input type="checkbox" id="authPagesSupportShowButton"><span class="slider"></span></label>
+                                        <span id="authPagesSupportShowButtonLabel">关闭</span>
+                                    </div>
+                                </div>
+                                <div class="help-text">控制桌面端和 Android 登录页、注册页右下角客服入口显示；仅对可直接打开的客服类型生效。</div>
+                            </div>
+                        </div>
+                        <div class="section">
+                            <div class="section-title">实用工具与规则</div>
+                            <div class="switch-card">
+                                <div class="switch-card-header">
+                                    <span class="switch-card-label">显示分流组自定义规则入口</span>
+                                    <div class="switch-group">
+                                        <label class="switch"><input type="checkbox" id="showCustomRuleEntry" checked><span class="slider"></span></label>
+                                        <span id="showCustomRuleEntryLabel">开启</span>
+                                    </div>
+                                </div>
+                                <div class="help-text">控制桌面端和 Android 手机分流组弹窗里的“自定义规则”入口显示；关闭后会隐藏该入口。</div>
                             </div>
                             <div class="switch-card" style="margin-top:16px;">
                                 <div class="switch-card-header">
@@ -3796,7 +3826,6 @@
                                 </div>
                                 <div class="help-text">管理以订阅节点为前置、自有 SOCKS5 / HTTP 代理为出口的链式代理。</div>
                             </div>
-
                         </div>
                     </div>
                     <div class="page-footer">
@@ -4403,12 +4432,12 @@
                     </div>
                 </div>
 
-                <!-- 订阅设置 -->
+                <!-- 代理与订阅 -->
                 <div class="content-section" id="subscriptionSection">
                     <div class="page-header">
                         <div class="page-header-content">
-                            <h2>订阅设置</h2>
-                            <p class="subtitle">普通模式 UA、专用模式、面板 API、离线与缓存配置</p>
+                            <h2>代理与订阅</h2>
+                            <p class="subtitle">订阅协议、面板 API、自动测速选路、离线与缓存配置</p>
                         </div>
                     </div>
                     <div class="editor-container">
