@@ -48,9 +48,11 @@ function convertNexgenProfile(nexgen) {
   }
   converted.ui = {
     ...ui,
+    direct_message: normalizeDirectMessageOverride(ui.direct_message ?? ui.directMessage),
     telegram: normalizeTelegramOverride(record(converted.ui).telegram),
     utilities: normalizeUtilitiesOverride(record(converted.ui).utilities),
   };
+  delete converted.ui.directMessage;
   return pruneEmpty(converted);
 }
 
@@ -83,6 +85,7 @@ function convertXboardToNexgen(xboard) {
       hide_page_header_text: boolOrUndefined(ui.hide_page_header_text ?? ui.hidePageHeaderText),
       latency_reduction: record(ui.latency_reduction),
       notice: record(ui.notice),
+      direct_message: normalizeDirectMessageOverride(ui.direct_message ?? ui.directMessage),
       checkin: record(ui.checkin),
       gift_card: record(ui.gift_card),
       telegram: normalizeTelegramOverride(ui.telegram),
@@ -307,8 +310,26 @@ function normalizeNexgenConfigDefaults(config, options = {}) {
   ui.color_scheme = normalizeUiColorScheme(uiColorSchemeValue);
   delete ui.colorScheme;
   ui.telegram = normalizeTelegramOverride(ui.telegram);
+  ui.direct_message = normalizeDirectMessageOverride(ui.direct_message ?? ui.directMessage);
+  delete ui.directMessage;
   nexgen.ui = ui;
   return nexgen;
+}
+
+function normalizeDirectMessageOverride(value) {
+  const dm = {
+    ...record(value),
+  };
+  normalizeAlias(dm, "enable", "enabled");
+  normalizeAlias(dm, "pollIntervalSeconds", "poll_interval_seconds");
+  const rawSeconds = Number(dm.poll_interval_seconds);
+  const pollIntervalSeconds = Number.isFinite(rawSeconds)
+    ? Math.min(600, Math.max(15, Math.trunc(rawSeconds)))
+    : 60;
+  return {
+    enabled: typeof dm.enabled === "boolean" ? dm.enabled : false,
+    poll_interval_seconds: pollIntervalSeconds,
+  };
 }
 
 function normalizeApiEncryptedUserAgent(config, profileOverride) {

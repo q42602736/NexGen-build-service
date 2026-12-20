@@ -190,8 +190,9 @@
             .client-card { min-height: 220px; }
         }
     </style>
+    <link rel="stylesheet" href="/theme.css?v=20261213-2">
 </head>
-<body>
+<body class="page-clients">
     <main class="shell">
         <div class="topbar">
             <div class="brand">
@@ -233,6 +234,59 @@
         var SESSION_KEY = 'xboard_session';
         var CLIENT_KEY = 'xboard_selected_client';
         var PERSISTED_CLIENT_KEY = 'xboard_persisted_client';
+        var BUILD_POLL_KEY_PREFIX = 'xboard_building_profile';
+        var CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX = 'nexgen_custom_traffic_bar_code_v1';
+
+        function parseSessionCodeIdFromToken(token) {
+            try {
+                var parts = String(token || '').split('.');
+                if (parts.length < 2) return '';
+                var base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4 !== 0) base64 += '=';
+                var payload = JSON.parse(atob(base64));
+                if (payload && payload.code_id !== undefined && payload.code_id !== null && String(payload.code_id).trim() !== '') {
+                    return String(payload.code_id).trim();
+                }
+            } catch (e) {}
+            return '';
+        }
+
+        function getSessionAccountKey(session) {
+            if (!session) return '';
+            if (session.code_id !== undefined && session.code_id !== null && String(session.code_id).trim() !== '') {
+                return 'code:' + String(session.code_id).trim();
+            }
+            var tokenCodeId = parseSessionCodeIdFromToken(session.token);
+            if (tokenCodeId !== '') {
+                return 'code:' + tokenCodeId;
+            }
+            if (session.permissions || session.name) {
+                return 'user:' + String(session.permissions || 'user') + ':' + String(session.name || '');
+            }
+            return '';
+        }
+
+        function getPersistedClientStorageKey(session) {
+            var accountKey = getSessionAccountKey(session);
+            return accountKey ? (PERSISTED_CLIENT_KEY + ':' + accountKey) : '';
+        }
+
+        function clearTabSessionState() {
+            sessionStorage.removeItem(SESSION_KEY);
+            sessionStorage.removeItem(CLIENT_KEY);
+            var keysToRemove = [];
+            for (var i = 0; i < sessionStorage.length; i++) {
+                var key = sessionStorage.key(i);
+                if (!key) continue;
+                if (key === BUILD_POLL_KEY_PREFIX || key.indexOf(BUILD_POLL_KEY_PREFIX + ':') === 0 ||
+                    key === CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX || key.indexOf(CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX + ':') === 0) {
+                    keysToRemove.push(key);
+                }
+            }
+            keysToRemove.forEach(function(key) {
+                sessionStorage.removeItem(key);
+            });
+        }
 
         function getSession() {
             try {
@@ -282,7 +336,10 @@
             var client = getSingleAllowedClient(session);
             var url = getClientUrl(client);
             if (!url) return false;
-            localStorage.setItem(PERSISTED_CLIENT_KEY, client);
+            var persistedKey = getPersistedClientStorageKey(session);
+            if (persistedKey) {
+                localStorage.setItem(persistedKey, client);
+            }
             sessionStorage.setItem(CLIENT_KEY, client);
             window.location.replace(url);
             return true;
@@ -299,18 +356,23 @@
             if (!isClientAllowed(client)) {
                 return;
             }
-            localStorage.setItem(PERSISTED_CLIENT_KEY, client);
+            var persistedKey = getPersistedClientStorageKey(getSession());
+            if (persistedKey) {
+                localStorage.setItem(persistedKey, client);
+            }
             sessionStorage.setItem(CLIENT_KEY, client);
             window.location.href = url;
         }
 
         function logout() {
-            sessionStorage.removeItem(SESSION_KEY);
+            clearTabSessionState();
             window.location.href = '/';
         }
 
         function markRememberedClient() {
-            var rememberedClient = normalizeClient(localStorage.getItem(PERSISTED_CLIENT_KEY) || sessionStorage.getItem(CLIENT_KEY) || '');
+            var persistedKey = getPersistedClientStorageKey(getSession());
+            var persistedClient = persistedKey ? localStorage.getItem(persistedKey) : '';
+            var rememberedClient = normalizeClient(persistedClient || sessionStorage.getItem(CLIENT_KEY) || '');
             if (rememberedClient && !isClientAllowed(rememberedClient)) {
                 rememberedClient = '';
                 sessionStorage.removeItem(CLIENT_KEY);
@@ -352,12 +414,15 @@
                     }
                 });
                 if (response.status === 401) {
-                    sessionStorage.removeItem(SESSION_KEY);
+                    clearTabSessionState();
                     window.location.href = '/';
                     return null;
                 }
                 var data = await response.json();
                 if (response.ok) {
+                    if (data.code_id !== undefined && data.code_id !== null) {
+                        session.code_id = data.code_id;
+                    }
                     session.name = data.name || session.name;
                     session.permissions = data.permissions || session.permissions;
                     session.allowed_clients = Array.isArray(data.allowed_clients) ? data.allowed_clients : [];

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NexGen Client - 登录</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='52%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23c084fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b1020'/%3E%3Cpath d='M18 46V21.5L24.8 18v28H18zm21.2 0V18L46 21.5V46h-6.8z' fill='url(%23g)' opacity='.9'/%3E%3Cpath d='M18.6 18.2L25.4 18.2L45.4 45.8L38.6 45.8Z' fill='url(%23g)'/%3E%3Ccircle cx='46' cy='18' r='3.5' fill='%2334d399'/%3E%3C/svg%3E">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -92,9 +93,57 @@
             display: none;
         }
     </style>
+    <link rel="stylesheet" href="/theme.css?v=20261214-5">
 </head>
-<body>
+<body class="page-login">
     <div class="login-card">
+        <div class="login-brand-mark nexgen-logo-badge" aria-hidden="true">
+            <svg class="nexgen-logo-svg" width="44" height="44" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="ngRing" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#38bdf8"/>
+                        <stop offset="50%" stop-color="#818cf8"/>
+                        <stop offset="100%" stop-color="#34d399"/>
+                    </linearGradient>
+                    <linearGradient id="ngPillarL" x1="17" y1="17" x2="26" y2="48" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#7dd3fc"/>
+                        <stop offset="100%" stop-color="#6366f1"/>
+                    </linearGradient>
+                    <linearGradient id="ngPillarR" x1="39" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#a855f7"/>
+                        <stop offset="100%" stop-color="#34d399"/>
+                    </linearGradient>
+                    <linearGradient id="ngBeam" x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#e0f2fe"/>
+                        <stop offset="32%" stop-color="#38bdf8"/>
+                        <stop offset="68%" stop-color="#818cf8"/>
+                        <stop offset="100%" stop-color="#c084fc"/>
+                    </linearGradient>
+                    <filter id="ngGlow" x="-20%" y="-20%" width="140%" height="140%">
+                        <feGaussianBlur stdDeviation="2.2" result="blur"/>
+                        <feMerge>
+                            <feMergeNode in="blur"/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
+                </defs>
+                <!-- 外层量子六边能量环（双开口动感结构） -->
+                <path d="M22 7.5L32 3.5L53 15.5V34" stroke="url(#ngRing)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
+                <path d="M42 56.5L32 60.5L11 48.5V30" stroke="url(#ngRing)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
+                <!-- 内层微光六边形底面 -->
+                <polygon points="32,10 50,20.5 50,43.5 32,54 14,43.5 14,20.5" fill="rgba(99,102,241,0.09)" stroke="rgba(165,180,252,0.16)" stroke-width="1"/>
+                <!-- NexGen 核心立体「N」折刃 -->
+                <path d="M18.5 46.5V22L25 18.2V46.5H18.5Z" fill="url(#ngPillarL)"/>
+                <path d="M39 46.5V17.5L45.5 21.3V46.5H39Z" fill="url(#ngPillarR)"/>
+                <!-- 高能对角光束主梁 -->
+                <path d="M18.8 18.2H26.2L45.2 46.5H37.8L18.8 18.2Z" fill="url(#ngBeam)" filter="url(#ngGlow)"/>
+                <!-- 锋利镜面高光刃线 -->
+                <path d="M22.2 19.6L41.8 45.1" stroke="rgba(255,255,255,0.68)" stroke-width="1.15" stroke-linecap="round"/>
+                <!-- 能源跃迁节点 -->
+                <circle cx="48.5" cy="16.5" r="2.6" fill="#34d399" filter="url(#ngGlow)"/>
+                <circle cx="15.5" cy="47.5" r="2.2" fill="#38bdf8" filter="url(#ngGlow)"/>
+            </svg>
+        </div>
         <h1>NexGen Client</h1>
         <p class="subtitle">请输入激活码登录</p>
         <div id="error" class="error-msg"></div>
@@ -103,12 +152,81 @@
             <input type="text" id="code" placeholder="请输入激活码" autofocus>
         </div>
         <button class="btn-login" id="loginBtn" onclick="login()">登 录</button>
+
+        <div id="shopEntrySection" class="shop-entry-section" style="display:none;">
+            <div class="shop-divider"><span>还没有激活码？</span></div>
+            <a class="shop-entry-btn" id="openShopPageLink" href="/buy.html">
+                <span class="shop-entry-btn-main">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 1a1 1 0 000 2h1.22l.305 1.222a.997.997 0 00.01.042l1.358 5.43-.893.892C3.74 11.846 4.632 14 6.414 14H15a1 1 0 000-2H6.414l1-1H14a1 1 0 00.894-.553l3-6A1 1 0 0017 3H6.28l-.31-1.243A1 1 0 005 1H3zM16 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM6.5 18a1.5 1.5 0 100-3 1.5 1.5 0 000 3z"/></svg>
+                    <span>自助购买激活码</span>
+                </span>
+                <span class="shop-price-pill" id="shopEntryPricePill">__NEXGEN_SHOP_PRICE_USDT__ USDT</span>
+            </a>
+            <div class="shop-entry-links">
+                <a class="shop-link-btn" href="/buy.html?tab=lookup">订单查询 / 找回激活码</a>
+                <a class="shop-link-btn is-accent" id="resumeRecentOrderLink" style="display:none;" href="/buy.html">继续支付上次订单</a>
+            </div>
+        </div>
     </div>
 
     <script>
         var SESSION_KEY = 'xboard_session';
         var SELECTED_CLIENT_KEY = 'xboard_selected_client';
         var PERSISTED_CLIENT_KEY = 'xboard_persisted_client';
+        var BUILD_POLL_KEY_PREFIX = 'xboard_building_profile';
+        var CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX = 'nexgen_custom_traffic_bar_code_v1';
+        var RECENT_SHOP_ORDER_KEY = 'nexgen_recent_shop_order_no';
+        var AUTOFILL_CODE_KEY = 'nexgen_autofill_login_code';
+
+        function parseSessionCodeIdFromToken(token) {
+            try {
+                var parts = String(token || '').split('.');
+                if (parts.length < 2) return '';
+                var base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4 !== 0) base64 += '=';
+                var payload = JSON.parse(atob(base64));
+                if (payload && payload.code_id !== undefined && payload.code_id !== null && String(payload.code_id).trim() !== '') {
+                    return String(payload.code_id).trim();
+                }
+            } catch (e) {}
+            return '';
+        }
+
+        function getSessionAccountKey(session) {
+            if (!session) return '';
+            if (session.code_id !== undefined && session.code_id !== null && String(session.code_id).trim() !== '') {
+                return 'code:' + String(session.code_id).trim();
+            }
+            var tokenCodeId = parseSessionCodeIdFromToken(session.token);
+            if (tokenCodeId !== '') {
+                return 'code:' + tokenCodeId;
+            }
+            if (session.permissions || session.name) {
+                return 'user:' + String(session.permissions || 'user') + ':' + String(session.name || '');
+            }
+            return '';
+        }
+
+        function getPersistedClientStorageKey(session) {
+            var accountKey = getSessionAccountKey(session);
+            return accountKey ? (PERSISTED_CLIENT_KEY + ':' + accountKey) : '';
+        }
+
+        function clearTabScopedSessionState() {
+            sessionStorage.removeItem(SELECTED_CLIENT_KEY);
+            var keysToRemove = [];
+            for (var i = 0; i < sessionStorage.length; i++) {
+                var key = sessionStorage.key(i);
+                if (!key) continue;
+                if (key === BUILD_POLL_KEY_PREFIX || key.indexOf(BUILD_POLL_KEY_PREFIX + ':') === 0 ||
+                    key === CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX || key.indexOf(CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX + ':') === 0) {
+                    keysToRemove.push(key);
+                }
+            }
+            keysToRemove.forEach(function(key) {
+                sessionStorage.removeItem(key);
+            });
+        }
 
         function normalizeClient(client) {
             client = String(client || '').trim();
@@ -133,8 +251,10 @@
             return unique.length === 1 ? unique[0] : '';
         }
 
-        function getSavedClient() {
-            return normalizeClient(localStorage.getItem(PERSISTED_CLIENT_KEY) || sessionStorage.getItem(SELECTED_CLIENT_KEY));
+        function getSavedClient(session) {
+            var persistedKey = getPersistedClientStorageKey(session);
+            var persistedClient = persistedKey ? localStorage.getItem(persistedKey) : '';
+            return normalizeClient(persistedClient || sessionStorage.getItem(SELECTED_CLIENT_KEY));
         }
 
         function getClientUrl(client) {
@@ -146,9 +266,12 @@
 
         function redirectAfterLogin() {
             var session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-            var client = getSingleAllowedClient(session) || getSavedClient();
+            var client = getSingleAllowedClient(session) || getSavedClient(session);
+            var persistedKey = getPersistedClientStorageKey(session);
             if (client && isClientAllowed(session, client)) {
-                localStorage.setItem(PERSISTED_CLIENT_KEY, client);
+                if (persistedKey) {
+                    localStorage.setItem(persistedKey, client);
+                }
                 sessionStorage.setItem(SELECTED_CLIENT_KEY, client);
             } else {
                 client = '';
@@ -191,8 +314,10 @@
                     throw new Error(data.error || '登录失败');
                 }
 
+                clearTabScopedSessionState();
                 sessionStorage.setItem(SESSION_KEY, JSON.stringify({
                     token: data.token,
+                    code_id: data.code_id !== undefined && data.code_id !== null ? data.code_id : parseSessionCodeIdFromToken(data.token),
                     name: data.name,
                     permissions: data.permissions,
                     allowed_clients: Array.isArray(data.allowed_clients) ? data.allowed_clients : []
@@ -206,6 +331,56 @@
                 btn.textContent = '登 录';
             }
         }
+
+        var SERVER_SHOP_INIT = /*__NEXGEN_SHOP_INIT_JSON__*/null;
+
+        function applyShopEntryData(data) {
+            var section = document.getElementById('shopEntrySection');
+            if (!data || !data.enabled || !Array.isArray(data.networks) || data.networks.length === 0) {
+                if (section) section.style.display = 'none';
+                return;
+            }
+            if (section) section.style.display = 'block';
+            var pricePill = document.getElementById('shopEntryPricePill');
+            if (pricePill) pricePill.textContent = (data.price_usdt || '150') + ' USDT';
+            var recentNo = '';
+            try { recentNo = localStorage.getItem(RECENT_SHOP_ORDER_KEY) || ''; } catch (e) {}
+            var resumeLink = document.getElementById('resumeRecentOrderLink');
+            if (resumeLink && recentNo) {
+                resumeLink.href = '/buy.html?order=' + encodeURIComponent(recentNo);
+                resumeLink.style.display = 'inline-flex';
+            }
+        }
+
+        async function loadPublicShopEntry() {
+            if (SERVER_SHOP_INIT) {
+                applyShopEntryData(SERVER_SHOP_INIT);
+                return;
+            }
+            try {
+                var resp = await fetch('/api/shop/config');
+                if (!resp.ok) return;
+                var data = await resp.json();
+                applyShopEntryData(data);
+            } catch (e) {}
+        }
+
+        // 若刚在独立购买页完成付款并点击“一键自动登录”，自动填入并登录
+        (function consumeAutofillCode() {
+            try {
+                var issued = sessionStorage.getItem(AUTOFILL_CODE_KEY);
+                if (issued) {
+                    sessionStorage.removeItem(AUTOFILL_CODE_KEY);
+                    var input = document.getElementById('code');
+                    if (input) {
+                        input.value = issued;
+                        login();
+                    }
+                }
+            } catch (e) {}
+        })();
+
+        loadPublicShopEntry();
     </script>
 </body>
 </html>

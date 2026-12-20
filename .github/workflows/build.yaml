@@ -561,6 +561,97 @@ jobs:
           TOOLS_DIR="/c/runner-tools"
           mkdir -p "$TOOLS_DIR"
 
+          append_windows_github_path() {
+            local dir="$1"
+            local win_dir="$dir"
+            if command -v cygpath >/dev/null 2>&1; then
+              win_dir="$(cygpath -w "$dir")"
+            fi
+            export PATH="$dir:$PATH"
+            echo "$win_dir" >> "$GITHUB_PATH"
+          }
+
+          # 检查并确保 unzip 可用（subosito/flutter-action@v2 的 setup.sh 解压 Flutter SDK 依赖 unzip）
+          if command -v unzip >/dev/null 2>&1; then
+            echo "✓ unzip already available: $(command -v unzip)"
+          else
+            UNZIP_FOUND=""
+            for candidate_dir in \
+              "/c/Program Files/Git/usr/bin" \
+              "/c/ProgramData/chocolatey/bin" \
+              "/c/msys64/usr/bin"; do
+              if [ -x "$candidate_dir/unzip.exe" ] || [ -x "$candidate_dir/unzip" ]; then
+                append_windows_github_path "$candidate_dir"
+                UNZIP_FOUND="$candidate_dir"
+                echo "✓ Found unzip in $candidate_dir"
+                break
+              fi
+            done
+
+            if [ -z "$UNZIP_FOUND" ]; then
+              echo "Installing unzip via Chocolatey..."
+              if choco install unzip -y --no-progress; then
+                if [ -x "/c/ProgramData/chocolatey/bin/unzip.exe" ]; then
+                  append_windows_github_path "/c/ProgramData/chocolatey/bin"
+                  UNZIP_FOUND="/c/ProgramData/chocolatey/bin"
+                fi
+              fi
+            fi
+
+            if [ -z "$UNZIP_FOUND" ] && ! command -v unzip >/dev/null 2>&1; then
+              echo "Fallback: creating unzip wrapper backed by 7z / PowerShell Expand-Archive..."
+              cat > "$TOOLS_DIR/unzip" <<'UNZIP_WRAPPER_EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          dest="."
+          archive=""
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              -d)
+                shift
+                dest="${1:-.}"
+                ;;
+              -*)
+                ;;
+              *)
+                if [ -z "$archive" ]; then
+                  archive="$1"
+                fi
+                ;;
+            esac
+            shift || true
+          done
+          if [ -z "$archive" ]; then
+            echo "unzip wrapper: missing archive argument" >&2
+            exit 2
+          fi
+          mkdir -p "$dest"
+          archive_win="$archive"
+          dest_win="$dest"
+          if command -v cygpath >/dev/null 2>&1; then
+            archive_win="$(cygpath -w "$archive")"
+            dest_win="$(cygpath -w "$dest")"
+          fi
+          if command -v 7z >/dev/null 2>&1; then
+            exec 7z x -y "-o$dest_win" "$archive_win" >/dev/null
+          elif [ -x "/c/Program Files/7-Zip/7z.exe" ]; then
+            exec "/c/Program Files/7-Zip/7z.exe" x -y "-o$dest_win" "$archive_win" >/dev/null
+          else
+            ARCHIVE_WIN="$archive_win" DEST_WIN="$dest_win" exec powershell.exe -NoProfile -NonInteractive -Command \
+              'Expand-Archive -LiteralPath $env:ARCHIVE_WIN -DestinationPath $env:DEST_WIN -Force'
+          fi
+          UNZIP_WRAPPER_EOF
+              chmod +x "$TOOLS_DIR/unzip"
+              append_windows_github_path "$TOOLS_DIR"
+            fi
+
+            command -v unzip >/dev/null 2>&1 || {
+              echo "::error::unzip 不可用，无法解压 Flutter SDK"
+              exit 1
+            }
+            echo "✓ unzip ready: $(command -v unzip)"
+          fi
+
           # 检查并安装jq
           if command -v jq &> /dev/null; then
             echo "✓ jq already available"

@@ -3298,6 +3298,46 @@
         .popular-app-item .popular-app-url-row { grid-template-columns: 1.2fr 1.4fr; margin-top: 10px; }
         .popular-app-editor.collapsed { display: none; }
     </style>
+    <link rel="stylesheet" href="/theme.css?v=20261213-7">
+    <style>
+        html[data-init-section] .content-section { display: none !important; }
+        html[data-init-section="remoteConfigTool"] #remoteConfigToolSection,
+        html[data-init-section="basic"] #basicSection,
+        html[data-init-section="uiSettings"] #uiSettingsSection,
+        html[data-init-section="customFeatures"] #customFeaturesSection,
+        html[data-init-section="subscription"] #subscriptionSection,
+        html[data-init-section="sources"] #sourcesSection,
+        html[data-init-section="updates"] #updatesSection,
+        html[data-init-section="build"] #buildSection { display: block !important; }
+        html[data-init-section] .nav-item.active { background: transparent !important; color: var(--text-muted, #94a3b8) !important; box-shadow: none !important; font-weight: 500 !important; }
+        html[data-init-section] .nav-item.active::before { display: none !important; }
+        html[data-init-section="remoteConfigTool"] .nav-item[data-section="remoteConfigTool"],
+        html[data-init-section="basic"] .nav-item[data-section="basic"],
+        html[data-init-section="uiSettings"] .nav-item[data-section="uiSettings"],
+        html[data-init-section="customFeatures"] .nav-item[data-section="customFeatures"],
+        html[data-init-section="subscription"] .nav-item[data-section="subscription"],
+        html[data-init-section="sources"] .nav-item[data-section="sources"],
+        html[data-init-section="updates"] .nav-item[data-section="updates"],
+        html[data-init-section="build"] .nav-item[data-section="build"] {
+            background: linear-gradient(90deg, rgba(99, 102, 241, 0.18) 0%, rgba(99, 102, 241, 0.06) 100%) !important;
+            color: #ffffff !important;
+            font-weight: 600 !important;
+            box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.24) !important;
+        }
+    </style>
+    <script>
+        (function() {
+            var allowed = { remoteConfigTool: 1, basic: 1, uiSettings: 1, customFeatures: 1, subscription: 1, sources: 1, updates: 1, build: 1 };
+            var target = '';
+            try { target = String(window.location.hash || '').replace(/^#/, '').trim(); } catch (e) {}
+            if (!allowed[target]) {
+                try { target = String(sessionStorage.getItem('xboard_active_section:xboard_mihomo_sub') || '').trim(); } catch (e) {}
+            }
+            if (allowed[target] && target !== 'basic') {
+                document.documentElement.setAttribute('data-init-section', target);
+            }
+        })();
+    </script>
 </head>
 <body>
     <div class="layout">
@@ -3317,7 +3357,10 @@
                 <select id="profileSelect">
                     <option value="">-- 请选择档案 --</option>
                 </select>
-                <div class="sidebar-profile-actions" id="profileActionButtons"></div>
+                <div class="sidebar-profile-actions" id="profileActionButtons">
+                    <button class="btn-sm btn-load" id="loadProfileBtn" type="button">加载</button>
+                    <button class="btn-sm btn-save" id="saveProfileBtn" type="button">保存</button>
+                </div>
                 <div class="sidebar-new-profile" id="newProfileInput">
                     <input type="text" id="newProfileName" placeholder="输入档案名称">
                     <div class="sidebar-new-profile-actions">
@@ -3330,36 +3373,36 @@
 
             <div class="sidebar-nav">
                 <div class="nav-section-label">配置编辑</div>
-                <div class="nav-item" onclick="switchSection('remoteConfigTool')">
+                <div class="nav-item" data-section="remoteConfigTool" onclick="switchSection('remoteConfigTool')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 5a2 2 0 012-2h10a2 2 0 012 2v3a1 1 0 11-2 0V5H5v10h5a1 1 0 110 2H5a2 2 0 01-2-2V5zm10.293 5.293a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L14.586 15H10a1 1 0 110-2h4.586l-1.293-1.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
                     远程配置文件
                 </div>
-                <div class="nav-item active" onclick="switchSection('basic')">
+                <div class="nav-item active" data-section="basic" onclick="switchSection('basic')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/></svg>
                     基础设置
                 </div>
-                <div class="nav-item" onclick="switchSection('uiSettings')">
+                <div class="nav-item" data-section="uiSettings" onclick="switchSection('uiSettings')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 5a2 2 0 012-2h8a2 2 0 012 2v1a1 1 0 11-2 0V5H6v2h8a2 2 0 012 2v1a1 1 0 11-2 0V9H6v2h8a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-1a1 1 0 112 0v1h8v-2H6a2 2 0 01-2-2v-2a2 2 0 012-2h8V5H6v1a1 1 0 11-2 0V5z" clip-rule="evenodd"/></svg>
                     UI 设置
                 </div>
-                <div class="nav-item" onclick="switchSection('customFeatures')">
+                <div class="nav-item" data-section="customFeatures" onclick="switchSection('customFeatures')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 01.894.553l1.382 2.764 3.049.443a1 1 0 01.554 1.706l-2.205 2.149.52 3.037a1 1 0 01-1.45 1.054L10 12.347l-2.724 1.432a1 1 0 01-1.45-1.054l.52-3.037L4.141 7.466a1 1 0 01.554-1.706l3.049-.443 1.382-2.764A1 1 0 0110 2zm0 3.236L9.236 6.76a1 1 0 01-.753.547l-1.681.244 1.217 1.187a1 1 0 01.288.885l-.287 1.673 1.504-.791a1 1 0 01.93 0l1.504.791-.287-1.673a1 1 0 01.288-.885l1.217-1.187-1.681-.244a1 1 0 01-.753-.547L10 5.236z" clip-rule="evenodd"/></svg>
                     自定义功能
                 </div>
-                <div class="nav-item" onclick="switchSection('subscription')">
+                <div class="nav-item" data-section="subscription" onclick="switchSection('subscription')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>
                     订阅设置
                 </div>
-                <div class="nav-item" onclick="switchSection('sources')">
+                <div class="nav-item" data-section="sources" onclick="switchSection('sources')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path d="M5.5 16a3.5 3.5 0 01-.369-6.98 4 4 0 117.753-1.977A4.5 4.5 0 1113.5 16h-8z"/></svg>
                     远程配置源
                 </div>
-                <div class="nav-item" onclick="switchSection('updates')">
+                <div class="nav-item" data-section="updates" onclick="switchSection('updates')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm3 4a1 1 0 000 2h6a1 1 0 100-2H7zm0 3a1 1 0 100 2h6a1 1 0 100-2H7zm0 3a1 1 0 100 2h4a1 1 0 100-2H7z" clip-rule="evenodd"/></svg>
                     更新记录
                 </div>
                 <div class="nav-divider"></div>
-                <div class="nav-item" onclick="switchSection('build')">
+                <div class="nav-item" data-section="build" onclick="switchSection('build')">
                     <svg class="nav-item-icon" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"/></svg>
                     软件打包
                 </div>
@@ -3640,6 +3683,22 @@
                                     </div>
                                 </div>
                                 <div class="help-text">仅用于 main 分支对接 XBoard 面板。开启前请确认你的 XBoard 已安装并启用 <code>DailyCheckin</code> 这类签到插件，否则客户端只会显示按钮，实际无法签到。</div>
+                            </div>
+                            <div class="switch-card" style="margin-top:16px;">
+                                <div class="switch-card-header">
+                                    <span class="switch-card-label">启用定向站内信</span>
+                                    <div class="switch-group">
+                                        <label class="switch"><input type="checkbox" id="directMessageEnabled"><span class="slider"></span></label>
+                                        <span id="directMessageEnabledLabel">关闭</span>
+                                    </div>
+                                </div>
+                                <div class="switch-card-extra">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label>轮询间隔（秒）</label>
+                                        <input type="number" id="directMessagePollIntervalSeconds" value="60" min="15" max="600" placeholder="60">
+                                    </div>
+                                </div>
+                                <div class="help-text">仅用于 main 分支对接 XBoard 面板，新旧两套 UI 均支持。开启前请确认你的 XBoard 已安装并启用 <code>DirectMessage</code> 定向站内信插件；关闭后客户端将完全隐藏入口且不轮询。</div>
                             </div>
                             <div class="switch-card" style="margin-top:16px;">
                                 <div class="switch-card-header">
@@ -4881,7 +4940,8 @@
 
                             <div class="section">
                                 <div class="section-title">最近保存记录</div>
-                                <div class="help-text" style="margin-bottom: 12px;">仅保留当前浏览器最近保存的 10 条 remote.config.json 记录，可直接载入、下载或删除。</div>
+                                <div class="help-text" style="margin-bottom: 12px;">保存在服务器加密数据库中，按当前登录账号与客户端独立隔离，最多保留最近 20 条 remote.config.json 记录，可直接载入、下载或删除。</div>
+                                <div id="remoteConfigLegacyImportBanner" class="status info" style="display:none; margin-bottom: 12px;"></div>
                                 <div id="remoteConfigHistoryList" class="remote-config-history-list"></div>
                             </div>
                         </div>
@@ -5010,7 +5070,7 @@
                         </div>
                         <div id="buildQueue" style="margin-top: 15px; padding: 10px 14px; background: rgba(0,0,0,0.2); border-radius: 6px; display: flex; align-items: center; gap: 10px;">
                             <span style="color: #aaa; font-size: 13px;">打包队列：</span>
-                            <span id="buildQueueInfo" style="font-size: 13px; color: #00d4ff;">加载中...</span>
+                            <span id="buildQueueInfo" style="font-size: 13px; color: #a5b4fc;">加载中...</span>
                         </div>
                         <div id="buildStatus" class="status info" style="margin-top: 10px;">选择平台和版本后点击“开始打包”</div>
                         <div id="lastBuildInfo" style="margin-top: 10px; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 6px; display: none;">
@@ -5104,9 +5164,67 @@
         var SESSION_KEY = 'xboard_session';
         var SELECTED_CLIENT_KEY = 'xboard_selected_client';
         var PERSISTED_CLIENT_KEY = 'xboard_persisted_client';
+        var BUILD_POLL_KEY_PREFIX = 'xboard_building_profile';
+        var CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX = 'nexgen_custom_traffic_bar_code_v1';
         var BUILD_CLIENT_LEGACY = 'xboard_mihomo_sub';
         var BUILD_CLIENT_NEXGEN_REACT = 'nexgen_react';
         var BUILD_CLIENT = BUILD_CLIENT_LEGACY;
+
+        function parseSessionCodeIdFromToken(token) {
+            try {
+                var parts = String(token || '').split('.');
+                if (parts.length < 2) return '';
+                var base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4 !== 0) base64 += '=';
+                var payload = JSON.parse(atob(base64));
+                if (payload && payload.code_id !== undefined && payload.code_id !== null && String(payload.code_id).trim() !== '') {
+                    return String(payload.code_id).trim();
+                }
+            } catch (e) {}
+            return '';
+        }
+
+        function getSessionAccountKey(session) {
+            if (!session) return '';
+            if (session.code_id !== undefined && session.code_id !== null && String(session.code_id).trim() !== '') {
+                return 'code:' + String(session.code_id).trim();
+            }
+            var tokenCodeId = parseSessionCodeIdFromToken(session.token);
+            if (tokenCodeId !== '') {
+                return 'code:' + tokenCodeId;
+            }
+            if (session.permissions || session.name) {
+                return 'user:' + String(session.permissions || 'user') + ':' + String(session.name || '');
+            }
+            return '';
+        }
+
+        function getPersistedClientStorageKey(session) {
+            var accountKey = getSessionAccountKey(session);
+            return accountKey ? (PERSISTED_CLIENT_KEY + ':' + accountKey) : '';
+        }
+
+        function getCustomTrafficBarCodeStorageKey() {
+            var accountKey = getSessionAccountKey(getSession());
+            return accountKey ? (CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX + ':' + accountKey) : CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX;
+        }
+
+        function clearTabSessionState() {
+            sessionStorage.removeItem(SESSION_KEY);
+            sessionStorage.removeItem(SELECTED_CLIENT_KEY);
+            var keysToRemove = [];
+            for (var i = 0; i < sessionStorage.length; i++) {
+                var key = sessionStorage.key(i);
+                if (!key) continue;
+                if (key === BUILD_POLL_KEY_PREFIX || key.indexOf(BUILD_POLL_KEY_PREFIX + ':') === 0 ||
+                    key === CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX || key.indexOf(CUSTOM_TRAFFIC_BAR_CODE_KEY_PREFIX + ':') === 0) {
+                    keysToRemove.push(key);
+                }
+            }
+            keysToRemove.forEach(function(key) {
+                sessionStorage.removeItem(key);
+            });
+        }
 
         function appendBuildClientQuery(path) {
             var separator = path.indexOf('?') === -1 ? '?' : '&';
@@ -5190,6 +5308,9 @@
         function syncSessionUserInfo(data) {
             var session = getSession();
             if (!session || !data) return;
+            if (data.code_id !== undefined && data.code_id !== null) {
+                session.code_id = data.code_id;
+            }
             session.name = data.name || session.name;
             session.permissions = data.permissions || session.permissions;
             session.allowed_clients = Array.isArray(data.allowed_clients) ? data.allowed_clients : [];
@@ -5208,7 +5329,10 @@
                 window.location.href = '/clients.html';
                 return false;
             }
-            localStorage.setItem(PERSISTED_CLIENT_KEY, BUILD_CLIENT);
+            var persistedKey = getPersistedClientStorageKey(session);
+            if (persistedKey) {
+                localStorage.setItem(persistedKey, BUILD_CLIENT);
+            }
             sessionStorage.setItem(SELECTED_CLIENT_KEY, BUILD_CLIENT);
             syncClientSwitcherVisibility(session);
             return true;
@@ -5226,8 +5350,10 @@
         }
 
         function logout() {
-            sessionStorage.removeItem(getBuildPollKey());
-            sessionStorage.removeItem(SESSION_KEY);
+            clearPendingAutoSaveProfile();
+            persistSelectedProfileKey('');
+            try { sessionStorage.removeItem(getActiveSectionStorageKey()); } catch (e) {}
+            clearTabSessionState();
             window.location.href = '/';
         }
 
@@ -5248,8 +5374,7 @@
 
             var response = await fetch('/api' + path, options);
             if (response.status === 401) {
-                sessionStorage.removeItem(getBuildPollKey());
-                sessionStorage.removeItem(SESSION_KEY);
+                clearTabSessionState();
                 window.location.href = '/';
                 return null;
             }
@@ -5272,8 +5397,7 @@
                 body: formData
             });
             if (response.status === 401) {
-                sessionStorage.removeItem(getBuildPollKey());
-                sessionStorage.removeItem(SESSION_KEY);
+                clearTabSessionState();
                 window.location.href = '/';
                 return null;
             }
@@ -5291,8 +5415,7 @@
                 }
             });
             if (response.status === 401) {
-                sessionStorage.removeItem(getBuildPollKey());
-                sessionStorage.removeItem(SESSION_KEY);
+                clearTabSessionState();
                 window.location.href = '/';
                 return null;
             }
@@ -5623,12 +5746,25 @@
         }
 
         async function loadAppIconHistory() {
+            var selectedProfile = getSelectedProfileKey();
+            if (!selectedProfile && !isAdminSession()) {
+                appIconHistoryRecords = [];
+                renderAppIconHistory();
+                return;
+            }
             try {
-                var response = await api('GET', appendBuildClientQuery('/profile-assets/history?kind=app-icon&limit=5'));
+                var path = '/profile-assets/history?kind=app-icon&limit=5';
+                if (selectedProfile) {
+                    path += '&profile=' + encodeURIComponent(selectedProfile);
+                }
+                var response = await api('GET', appendBuildClientQuery(path));
                 if (!response) return;
                 var data = await response.json();
                 if (!response.ok) {
                     throw new Error(data.error || '加载图标历史失败');
+                }
+                if (selectedProfile && getSelectedProfileKey() !== selectedProfile) {
+                    return;
                 }
                 appIconHistoryRecords = Array.isArray(data.records) ? data.records : [];
                 renderAppIconHistory();
@@ -6220,7 +6356,7 @@
 	            var demand = estimateRequestedBuildJobs(requestedPlatforms || snapshot.requested_platforms || getSelectedBuildPlatformsValue(), getSelectedBuildCore());
             var available = activeJobs + demand.total <= maxJobs && activeMacOSJobs + demand.macos <= maxMacOSJobs;
 
-            var summary = '<span style="color:' + (available ? '#00ff88' : '#ff6b6b') + ';">活跃 ' + activeJobs + '/' + maxJobs + ' jobs</span>';
+            var summary = '<span style="color:' + (available ? '#34d399' : '#f87171') + ';">活跃 ' + activeJobs + '/' + maxJobs + ' jobs</span>';
             summary += ' · macOS ' + activeMacOSJobs + '/' + maxMacOSJobs;
             if (demand.total > 0) {
                 summary += ' · 本次需 ' + demand.total + ' jobs';
@@ -7069,7 +7205,7 @@
 
                 customTrafficBarAccessVerified = true;
                 applyCustomTrafficBarConfig(data);
-                sessionStorage.setItem(CUSTOM_TRAFFIC_BAR_CODE_STORAGE_KEY, integrationCode);
+                sessionStorage.setItem(getCustomTrafficBarCodeStorageKey(), integrationCode);
                 syncCustomTrafficBarAccessView();
                 setCustomTrafficBarStatus(getCustomFeatureOverviewStatusText('对接码验证通过'), 'success');
             } catch (e) {
@@ -7111,7 +7247,7 @@
 
                 applyCustomTrafficBarConfig(data);
                 if (integrationCode) {
-                    sessionStorage.setItem(CUSTOM_TRAFFIC_BAR_CODE_STORAGE_KEY, integrationCode);
+                    sessionStorage.setItem(getCustomTrafficBarCodeStorageKey(), integrationCode);
                 }
                 if (!isAdminSession()) {
                     customTrafficBarAccessVerified = true;
@@ -7283,7 +7419,7 @@
 
                 applyCustomTrafficBarConfig(data);
                 if (integrationCode) {
-                    sessionStorage.setItem(CUSTOM_TRAFFIC_BAR_CODE_STORAGE_KEY, integrationCode);
+                    sessionStorage.setItem(getCustomTrafficBarCodeStorageKey(), integrationCode);
                 }
                 if (profileName === getSelectedCustomTrafficBarProfile()) {
                     await loadProfile();
@@ -7363,8 +7499,11 @@
         var remoteConfigEncryptionKey = '';
         var remoteConfigPanels = [];
         var remoteConfigActiveTab = 'visual';
-        var REMOTE_CONFIG_HISTORY_STORAGE_KEY = 'nexgen_remote_config_history_v1';
+        var LEGACY_REMOTE_CONFIG_HISTORY_STORAGE_KEY = 'nexgen_remote_config_history_v1';
         var remoteConfigHistoryRecords = [];
+        var remoteConfigHistoryLoading = false;
+        var remoteConfigHistoryLoadError = '';
+        var remoteConfigHistoryMaxLimit = 20;
         var PROVIDER_HELP_TEXT = '站点分组名称（provider / remote.config.json 的 panels 键名）默认跟随档案文字；已有自定义值的档案保持原值不变，需要修改请在 YAML 页签里调整 xboard.provider。';
         var REMOTE_CONFIG_PROVIDER_HELP_TEXT = '默认跟随当前档案文字；已有自定义站点分组名称的档案保持原值不变。remote.config.json 会用它作为 panels 的键名。';
         var profilesCache = [];
@@ -7805,14 +7944,82 @@
         }
 
         // ==================== 导航切换 ====================
+        function getActiveSectionStorageKey() {
+            return 'xboard_active_section:' + (typeof BUILD_CLIENT !== 'undefined' ? BUILD_CLIENT : 'xboard_mihomo_sub');
+        }
+
+        function persistActiveSection(sectionName) {
+            if (!sectionName) return;
+            try {
+                sessionStorage.setItem(getActiveSectionStorageKey(), sectionName);
+            } catch (e) {}
+            try {
+                if (window.location.hash !== '#' + sectionName) {
+                    history.replaceState(null, '', '#' + sectionName);
+                }
+            } catch (e) {}
+        }
+
+        function getInitialActiveSectionName() {
+            var candidate = '';
+            try {
+                var hashSection = String(window.location.hash || '').replace(/^#/, '').trim();
+                if (hashSection && document.getElementById(hashSection + 'Section')) {
+                    candidate = hashSection;
+                }
+            } catch (e) {}
+            if (!candidate) {
+                try {
+                    var savedSection = String(sessionStorage.getItem(getActiveSectionStorageKey()) || '').trim();
+                    if (savedSection && document.getElementById(savedSection + 'Section')) {
+                        candidate = savedSection;
+                    }
+                } catch (e) {}
+            }
+            return candidate;
+        }
+
+        function applyActiveSectionVisualOnly(sectionName) {
+            if (!sectionName) return false;
+            var targetSection = document.getElementById(sectionName + 'Section');
+            if (!targetSection) return false;
+            document.documentElement.removeAttribute('data-init-section');
+            document.querySelectorAll('.nav-item').forEach(function(item) {
+                var handler = item.getAttribute('onclick') || '';
+                item.classList.toggle('active', item.getAttribute('data-section') === sectionName || handler.indexOf("switchSection('" + sectionName + "')") !== -1);
+            });
+            document.querySelectorAll('.content-section').forEach(function(section) {
+                section.classList.toggle('active', section === targetSection);
+            });
+            return true;
+        }
+
+        function restoreActiveSection() {
+            var candidate = getInitialActiveSectionName();
+            if (candidate) {
+                switchSection(candidate);
+            }
+        }
+
+        // 脚本位于 DOM 末尾，立即同步切换目标面板，实现首帧零闪烁
+        (function() {
+            var initialSection = getInitialActiveSectionName();
+            if (initialSection) {
+                applyActiveSectionVisualOnly(initialSection);
+            }
+        })();
+
         function switchSection(sectionName, triggerElement) {
+            var targetSection = document.getElementById(sectionName + 'Section');
+            if (!targetSection) return;
+            document.documentElement.removeAttribute('data-init-section');
             var activeNavItem = null;
             document.querySelectorAll('.nav-item').forEach(function(item) {
                 item.classList.remove('active');
             });
             if (triggerElement && triggerElement.closest) {
                 activeNavItem = triggerElement.closest('.nav-item');
-            } else if (typeof event !== 'undefined' && event && event.target) {
+            } else if (typeof event !== 'undefined' && event && event.target && event.target.closest) {
                 activeNavItem = event.target.closest('.nav-item');
             }
             if (!activeNavItem) {
@@ -7830,9 +8037,8 @@
             document.querySelectorAll('.content-section').forEach(function(section) {
                 section.classList.remove('active');
             });
-            var targetSection = document.getElementById(sectionName + 'Section');
-            if (!targetSection) return;
             targetSection.classList.add('active');
+            persistActiveSection(sectionName);
             if (sectionName === 'updates') {
                 loadClientUpdates(false);
             } else if (sectionName === 'customFeatures') {
@@ -7873,7 +8079,7 @@
             renderProfileActionButtons();
             await loadCurrentUserInfo();
             document.getElementById('customTrafficBarIntegrationCode').value =
-                sessionStorage.getItem(CUSTOM_TRAFFIC_BAR_CODE_STORAGE_KEY) || '';
+                sessionStorage.getItem(getCustomTrafficBarCodeStorageKey()) || '';
             syncCustomTrafficBarProfileName();
             [
                 'customTrafficBarColorPicker',
@@ -7928,18 +8134,26 @@
             });
             document.getElementById('appIconUploadInput').addEventListener('change', handleAppIconUpload);
             document.getElementById('profileSelect').addEventListener('change', function() {
+                clearPendingAutoSaveProfile();
+                var selected = getSelectedProfileKey();
+                persistSelectedProfileKey(selected);
                 syncProfileBoundAppTitle();
                 syncDerivedProviderName({ updateRemotePreview: true });
                 syncCustomTrafficBarProfileName();
+                resetRemoteConfigFormForProfileSwitch();
+                resetCustomFeatureFormForProfileSwitch();
                 setCustomTrafficBarStatus('', 'info');
                 customUIColorConfigLoaded = false;
                 refreshCustomFeatureOverview();
-                loadProfileAndroidSigningState(getSelectedProfileKey());
+                loadProfileAndroidSigningState(selected);
+                loadAppIconHistory();
+                fetchRemoteConfigHistoryRecords();
+                loadMyBuildRecords();
+                displayBuildHistory();
                 if (!isAdminSession()) {
                     customTrafficBarAccessVerified = false;
                     customUIColorAvailableFeatures = [];
                     syncCustomTrafficBarAccessView();
-	                    var selected = getSelectedProfileKey();
                     if (selected) {
                         loadProfile();
                     }
@@ -8020,12 +8234,21 @@
 
             syncProfileBoundAppTitle();
             setMyBuildRecordsExpanded(true);
-            loadMyBuildRecords();
-            loadAppIconHistory();
-            loadProfiles().then(function() { checkActiveBuild(); });
+            loadProfiles().then(function() {
+                loadAppIconHistory();
+                fetchRemoteConfigHistoryRecords();
+                loadMyBuildRecords().then(function() { checkActiveBuild(); });
+            });
             loadBuildHistory();
             loadBranches();
             loadBuildQueue();
+            restoreActiveSection();
+            window.addEventListener('hashchange', function() {
+                var hashSection = String(window.location.hash || '').replace(/^#/, '').trim();
+                if (hashSection && document.getElementById(hashSection + 'Section')) {
+                    switchSection(hashSection);
+                }
+            });
 
             document.addEventListener('visibilitychange', function() {
                 if (document.hidden) {
@@ -8132,6 +8355,9 @@
                 '      value: 0',
                 '    notice:',
                 '      auto_open_on_startup: false',
+                '    direct_message:',
+                '      enabled: false',
+                '      poll_interval_seconds: 60',
                 '    subscription_status_popup:',
                 '      enabled: false',
                 '      official_url: ""',
@@ -8171,9 +8397,79 @@
         }
 
         // ==================== 配置档案 API ====================
+        var profileLoadRequestSeq = 0;
 
-        async function loadProfiles() {
+        function getActiveProfileStorageKey() {
+            return 'xboard_active_profile:' + (typeof BUILD_CLIENT !== 'undefined' ? BUILD_CLIENT : 'xboard_mihomo_sub');
+        }
+
+        function persistSelectedProfileKey(profileKey) {
             try {
+                if (profileKey) {
+                    sessionStorage.setItem(getActiveProfileStorageKey(), profileKey);
+                } else {
+                    sessionStorage.removeItem(getActiveProfileStorageKey());
+                }
+            } catch (e) {}
+        }
+
+        function getPersistedSelectedProfileKey() {
+            try {
+                return String(sessionStorage.getItem(getActiveProfileStorageKey()) || '').trim();
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function clearPendingAutoSaveProfile() {
+            if (autoSaveProfileTimer) {
+                clearTimeout(autoSaveProfileTimer);
+                autoSaveProfileTimer = null;
+            }
+        }
+
+        function resetRemoteConfigFormForProfileSwitch() {
+            if (typeof applyRemoteConfigData === 'function') {
+                applyRemoteConfigData({}, { silentStatus: true });
+            }
+            var keyInput = document.getElementById('remoteConfigKeyInput');
+            if (keyInput) keyInput.value = '';
+            remoteConfigEncryptionKey = '';
+            remoteConfigEncryptedData = '';
+            var outputEl = document.getElementById('remoteConfigOutput');
+            if (outputEl) outputEl.value = '';
+            setRemoteConfigStatus('已切换至当前档案，请按当前档案完善 remote.config.json 配置项或从下方记录载入。', 'info');
+        }
+
+        function resetCustomFeatureFormForProfileSwitch() {
+            if (typeof customUIColorFields !== 'undefined' && Array.isArray(customUIColorFields)) {
+                customUIColorFields.forEach(function(field) {
+                    var input = document.getElementById(field.id);
+                    if (input) input.value = '';
+                    var picker = document.getElementById(getCustomUIColorPickerId(field.id));
+                    if (picker) {
+                        picker.value = picker.dataset.defaultColor || field.defaultColor || '#00897B';
+                    }
+                });
+            }
+            if (typeof customFeatureSwitchFields !== 'undefined' && Array.isArray(customFeatureSwitchFields)) {
+                customFeatureSwitchFields.forEach(function(field) {
+                    var checkbox = document.getElementById(field.id);
+                    if (checkbox) {
+                        checkbox.checked = false;
+                        var label = document.getElementById(field.id + 'Label');
+                        if (label) label.textContent = '关闭';
+                    }
+                });
+            }
+            customUIColorConfigLoaded = false;
+        }
+
+        async function loadProfiles(options) {
+            options = options || {};
+            try {
+                var select = document.getElementById('profileSelect');
+                var previousValue = options.preferredProfile || (select ? select.value : '') || getPersistedSelectedProfileKey();
                 var response = await api('GET', appendBuildClientQuery('/profiles'));
                 if (!response) return;
                 var data = await response.json();
@@ -8182,12 +8478,29 @@
                 }
                 profilesCache = data.profiles || [];
                 renderProfileSelect();
-	                syncProfileBoundAppTitle();
-	                if (profilesCache.length >= 1 && !isAdminSession()) {
-	                    document.getElementById('profileSelect').value = getProfileKey(profilesCache[0]);
-	                    syncAllCustomSelects(document.getElementById('profileSelect'));
-	                    loadProfile();
-	                }
+                var hasPrevious = !!previousValue && profilesCache.some(function(p) {
+                    return getProfileKey(p) === previousValue;
+                });
+                if (hasPrevious) {
+                    select.value = previousValue;
+                    syncAllCustomSelects(select);
+                    persistSelectedProfileKey(previousValue);
+                    syncProfileBoundAppTitle();
+                    if (!options.skipAutoLoad && !isAdminSession()) {
+                        await loadProfile();
+                    }
+                } else if (profilesCache.length >= 1 && !isAdminSession()) {
+                    var firstKey = getProfileKey(profilesCache[0]);
+                    select.value = firstKey;
+                    syncAllCustomSelects(select);
+                    persistSelectedProfileKey(firstKey);
+                    syncProfileBoundAppTitle();
+                    if (!options.skipAutoLoad) {
+                        await loadProfile();
+                    }
+                } else {
+                    syncProfileBoundAppTitle();
+                }
             } catch (e) {
                 console.log('加载档案列表失败:', e.message);
                 profilesCache = [];
@@ -8214,21 +8527,25 @@
         }
 
         async function loadProfile() {
-	            var name = getSelectedProfileKey();
-	            if (!name) {
-	                setStatus('请先选择一个配置档案', 'error');
+            var name = getSelectedProfileKey();
+            if (!name) {
+                setStatus('请先选择一个配置档案', 'error');
                 return;
             }
+            clearPendingAutoSaveProfile();
+            persistSelectedProfileKey(name);
+            var reqSeq = ++profileLoadRequestSeq;
 
             setStatus('正在加载档案...', 'info');
             try {
                 var response = await api('GET', appendBuildClientQuery('/profiles/' + encodeURIComponent(name)));
-                if (!response) return;
+                if (!response || reqSeq !== profileLoadRequestSeq) return;
                 if (!response.ok) {
                     var err = await response.json();
                     throw new Error(err.error || '加载失败');
                 }
                 var data = await response.json();
+                if (reqSeq !== profileLoadRequestSeq || getSelectedProfileKey() !== name) return;
                 upsertProfileMetadataFromLoad(name, data);
                 if (data.android_signing) {
                     applyProfileAndroidSigningState(name, data.android_signing);
@@ -8240,16 +8557,20 @@
                     document.getElementById('editor').value = currentProfileBaseYaml;
                     yamlToForm();
                     syncProfileBoundAppTitle();
-	                    setStatus('档案 "' + getSelectedProfileDisplayName() + '" 尚未创建，请配置后保存', 'info');
-	                } else {
+                    setStatus('档案 "' + getSelectedProfileDisplayName() + '" 尚未创建，请配置后保存', 'info');
+                } else {
                     currentProfileBaseYaml = data.yaml_content;
                     document.getElementById('editor').value = currentProfileBaseYaml;
                     yamlToForm();
                     syncProfileBoundAppTitle();
-	                    setStatus('已加载: ' + getSelectedProfileDisplayName(), 'success');
-	                }
+                    setStatus('已加载: ' + getSelectedProfileDisplayName(), 'success');
+                }
+                loadAppIconHistory();
+                fetchRemoteConfigHistoryRecords();
+                loadMyBuildRecords();
                 displayBuildHistory();
             } catch (e) {
+                if (reqSeq !== profileLoadRequestSeq) return;
                 setStatus('加载失败: ' + e.message, 'error');
             }
         }
@@ -8364,6 +8685,8 @@
                 latency_reduction_enabled: document.getElementById('latencyReductionEnabled').checked,
                 latency_reduction_value: normalizeLatencyReductionValue(document.getElementById('latencyReductionValue').value),
                 notice_auto_open_on_startup: document.getElementById('noticeAutoOpenOnStartup').checked,
+                direct_message_enabled: document.getElementById('directMessageEnabled').checked,
+                direct_message_poll_interval_seconds: normalizeDirectMessagePollIntervalSeconds(document.getElementById('directMessagePollIntervalSeconds').value),
                 show_custom_rule_entry: document.getElementById('showCustomRuleEntry').checked,
                 checkin_show_button: document.getElementById('checkinShowButton').checked,
                 auth_pages_support_show_button: document.getElementById('authPagesSupportShowButton').checked,
@@ -8424,16 +8747,17 @@
                 if (options.hideSaveInput !== false) {
                     hideSaveProfileInput();
                 }
-	                if (options.refreshProfiles !== false) {
-	                    await loadProfiles();
-	                }
-	                var savedProfileKey = (respBody && respBody.profile) ? getProfileKey(respBody.profile) : profileName;
-	                var savedProfileName = (respBody && respBody.profile) ? getProfileDisplayName(respBody.profile) : (options.displayName || profileName);
-	                document.getElementById('profileSelect').value = savedProfileKey;
-	                syncAllCustomSelects(document.getElementById('profileSelect'));
-	                syncProfileBoundAppTitle();
-	                setStatus(options.successMessage || ('已保存: ' + savedProfileName), 'success');
-	                return true;
+                var savedProfileKey = (respBody && respBody.profile) ? getProfileKey(respBody.profile) : profileName;
+                var savedProfileName = (respBody && respBody.profile) ? getProfileDisplayName(respBody.profile) : (options.displayName || profileName);
+                persistSelectedProfileKey(savedProfileKey);
+                if (options.refreshProfiles !== false) {
+                    await loadProfiles({ skipAutoLoad: true, preferredProfile: savedProfileKey });
+                }
+                document.getElementById('profileSelect').value = savedProfileKey;
+                syncAllCustomSelects(document.getElementById('profileSelect'));
+                syncProfileBoundAppTitle();
+                setStatus(options.successMessage || ('已保存: ' + savedProfileName), 'success');
+                return true;
             } catch (e) {
                 setStatus((options.errorPrefix || '保存失败: ') + e.message, 'error');
                 return false;
@@ -8441,11 +8765,12 @@
         }
 
         function scheduleAutoSaveCurrentProfile(successMessage) {
-            if (autoSaveProfileTimer) {
-                clearTimeout(autoSaveProfileTimer);
-            }
+            clearPendingAutoSaveProfile();
+            var capturedProfile = getSelectedProfileKey();
+            if (!capturedProfile) return;
             autoSaveProfileTimer = setTimeout(function() {
                 autoSaveProfileTimer = null;
+                if (getSelectedProfileKey() !== capturedProfile) return;
                 autoSaveCurrentProfile(successMessage);
             }, autoSaveProfileDelayMs);
         }
@@ -8600,9 +8925,9 @@
             var build = buildHistoryData[profileName] || buildHistoryData[appName];
             if (build) {
 	                content.innerHTML = '<span style="color:#ffaa00;">' + escapeHtml(profileDisplayName || appName) + '</span> | ' +
-                    '<span style="color:#00ff88;">版本: ' + build.version + '</span> | ' +
+                    '<span style="color:#34d399;">版本: ' + build.version + '</span> | ' +
                     '<span style="color:#8fb4ff;">内核: ' + escapeHtml(formatBuildCoreLabel(build.core || getSelectedBuildCore())) + '</span> | ' +
-                    '<span style="color:#00d4ff;">平台: ' + build.platforms + '</span> | ' +
+                    '<span style="color:#a5b4fc;">平台: ' + build.platforms + '</span> | ' +
                     '<span style="color:#aaa;">时间: ' + build.time + '</span>';
                 info.style.display = 'block';
             } else {
@@ -8950,6 +9275,173 @@
             }
         }
 
+        function isBuildDetailRetryable(detail) {
+            if (!detail || !detail.key) return false;
+            var status = String(detail.status || '');
+            var conclusion = String(detail.conclusion || '');
+            if (status === 'cancelled') return true;
+            if (status === 'completed' && conclusion !== 'success') return true;
+            return false;
+        }
+
+        function getRetryablePlatformsFromDetails(details, fallbackFailed) {
+            var result = [];
+            var seen = {};
+            if (Array.isArray(details)) {
+                details.forEach(function(detail) {
+                    if (!isBuildDetailRetryable(detail)) return;
+                    var key = String(detail.key || '').trim();
+                    if (!key || seen[key]) return;
+                    seen[key] = true;
+                    result.push(key);
+                });
+            }
+            if (result.length === 0 && Array.isArray(fallbackFailed)) {
+                fallbackFailed.forEach(function(key) {
+                    key = String(key || '').trim();
+                    if (!key || seen[key]) return;
+                    seen[key] = true;
+                    result.push(key);
+                });
+            }
+            return result;
+        }
+
+        var retryBuildInFlightKey = '';
+
+        async function retryBuildRecordPlatforms(recordId, platforms, triggerBtn) {
+            recordId = Number(recordId || 0);
+            var normalizedPlatforms = String(platforms || '').split(',').map(function(item) {
+                return item.trim();
+            }).filter(Boolean).join(',');
+            if (!recordId || !normalizedPlatforms) return;
+
+            var flightKey = recordId + ':' + normalizedPlatforms;
+            if (retryBuildInFlightKey === flightKey) return;
+
+            var platformLabels = normalizedPlatforms.split(',').map(function(key) {
+                return formatBuildProgressPlatformLabel(key, '');
+            });
+            var sourceRecord = null;
+            if (Array.isArray(myBuildRecordsCache)) {
+                for (var i = 0; i < myBuildRecordsCache.length; i++) {
+                    if (Number(myBuildRecordsCache[i].id) === recordId) {
+                        sourceRecord = myBuildRecordsCache[i];
+                        break;
+                    }
+                }
+            }
+
+            var confirmLines = ['确认仅对以下失败平台重新打包？'];
+            confirmLines.push('');
+            confirmLines.push('重试平台：' + platformLabels.join('、'));
+            if (sourceRecord) {
+                confirmLines.push('配置档案：' + (sourceRecord.profile || '-'));
+                confirmLines.push('版本号：' + (sourceRecord.tag || '-') + ' · 分支：' + (sourceRecord.branch || DEFAULT_BUILD_BRANCH));
+            }
+            confirmLines.push('');
+            confirmLines.push('原打包记录中已成功平台的安装文件将完整保留，不会被覆盖。');
+
+            var confirmed = await showAppConfirm(
+                confirmLines.join('\n'),
+                platformLabels.length === 1 ? ('重试 ' + platformLabels[0]) : ('重试 ' + platformLabels.length + ' 个失败平台'),
+                '立即重试打包',
+                '取消'
+            );
+            if (!confirmed) return;
+
+            retryBuildInFlightKey = flightKey;
+            var originalBtnText = triggerBtn ? triggerBtn.textContent : '';
+            if (triggerBtn) {
+                triggerBtn.disabled = true;
+                triggerBtn.textContent = '提交中...';
+            }
+            setBuildStatus('正在提交单平台重试打包（' + platformLabels.join('、') + '）...', 'info');
+
+            try {
+                var payload = { platforms: normalizedPlatforms };
+                if (sourceRecord && sourceRecord.profile && sourceRecord.profile === getSelectedProfileKey() && typeof getOSSConfigAuditPayload === 'function') {
+                    var ossAudit = getOSSConfigAuditPayload();
+                    payload.oss_config_content = ossAudit.oss_config_content;
+                    payload.oss_config_content_format = ossAudit.oss_config_content_format;
+                }
+                var response = await api('POST', '/build/records/' + recordId + '/retry', payload);
+                if (!response) return;
+                var result = await response.json();
+                if (!response.ok) {
+                    if (response.status === 429) {
+                        loadBuildQueue();
+                    }
+                    throw new Error(result.error || '提交重试打包失败');
+                }
+
+                setBuildStatus('已提交重试打包：' + platformLabels.join('、'), 'success');
+                var newRecord = result.record || null;
+                var nextContext = {
+                    profile: (newRecord && newRecord.profile) || (sourceRecord && sourceRecord.profile) || getSelectedProfileKey(),
+                    tag: (newRecord && newRecord.tag) || (sourceRecord && sourceRecord.tag) || '',
+                    branch: (newRecord && newRecord.branch) || (sourceRecord && sourceRecord.branch) || DEFAULT_BUILD_BRANCH,
+                    core: (newRecord && newRecord.core) || (sourceRecord && sourceRecord.core) || getSelectedBuildCore(),
+                    platforms: result.platforms || normalizedPlatforms,
+                    requestId: result.request_id || String(result.record_id || ''),
+                    buildRecordId: result.record_id || (newRecord && newRecord.id) || 0,
+                    status: 'dispatching',
+                    conclusion: ''
+                };
+                startBuildPolling(nextContext);
+                loadBuildQueue();
+                loadMyBuildRecords();
+                var progressPanel = document.getElementById('buildProgressPanel');
+                if (progressPanel) {
+                    progressPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            } catch (e) {
+                setBuildStatus('重试打包失败：' + e.message, 'error');
+                showAppAlert(e.message || '提交重试打包失败', '重试失败');
+            } finally {
+                retryBuildInFlightKey = '';
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.textContent = originalBtnText;
+                }
+            }
+        }
+
+        function renderBuildRecordPlatformChips(record) {
+            var details = Array.isArray(record && record.progress_details) ? record.progress_details : [];
+            var failedPlatforms = getRetryablePlatformsFromDetails(details, record && record.failed_platforms);
+            if (failedPlatforms.length === 0) {
+                return '';
+            }
+
+            var html = '<div class="build-record-platforms">';
+            html += '<div class="build-record-platforms-list">';
+            if (details.length > 0) {
+                details.forEach(function(detail) {
+                    var key = String(detail.key || '').trim();
+                    if (!key) return;
+                    var label = formatBuildProgressPlatformLabel(key, detail.label || '');
+                    if (isBuildDetailRetryable(detail)) {
+                        html += '<button type="button" class="build-platform-chip is-failed" title="点击仅重试 ' + escapeHtml(label) + '" onclick="retryBuildRecordPlatforms(' + record.id + ', \'' + escapeHtml(key) + '\', this)">' +
+                            '<span class="chip-icon">↻</span><span>重试 ' + escapeHtml(label) + '</span></button>';
+                    } else if (detail.status === 'completed' && detail.conclusion === 'success') {
+                        html += '<span class="build-platform-chip is-success"><span class="chip-icon">✓</span><span>' + escapeHtml(label) + '</span></span>';
+                    } else {
+                        html += '<span class="build-platform-chip is-pending"><span>' + escapeHtml(label) + '</span></span>';
+                    }
+                });
+            } else {
+                failedPlatforms.forEach(function(key) {
+                    var label = formatBuildProgressPlatformLabel(key, '');
+                    html += '<button type="button" class="build-platform-chip is-failed" title="点击仅重试 ' + escapeHtml(label) + '" onclick="retryBuildRecordPlatforms(' + record.id + ', \'' + escapeHtml(key) + '\', this)">' +
+                        '<span class="chip-icon">↻</span><span>重试 ' + escapeHtml(label) + '</span></button>';
+                });
+            }
+            html += '</div>';
+            html += '</div>';
+            return html;
+        }
+
         function renderMyBuildRecords(records) {
             var container = document.getElementById('myBuildRecordsList');
             if (!container) return;
@@ -8960,35 +9452,42 @@
 
             var html = '';
             records.forEach(function(record) {
-                var statusText = getStatusText(record.status, record.conclusion || '');
-                var statusColor = '#00d4ff';
-                if (record.status === 'dispatching') statusColor = '#ffaa00';
-                if (record.status === 'completed' && record.conclusion === 'success') statusColor = '#00ff88';
-                if (record.status === 'completed' && record.conclusion === 'failure') statusColor = '#ff6b6b';
-                if (record.status === 'completed' && record.conclusion === 'trigger_failed') statusColor = '#ff6b6b';
+                var succeededCount = Array.isArray(record.succeeded_platforms) ? record.succeeded_platforms.length : 0;
+                var failedCount = Array.isArray(record.failed_platforms) ? record.failed_platforms.length : 0;
+                var isPartialSuccess = !!record.partial_success;
+                var statusText = isPartialSuccess
+                    ? ('部分成功 (成功 ' + succeededCount + ' / 失败 ' + failedCount + ')')
+                    : getStatusText(record.status, record.conclusion || '');
+                var statusColor = '#a5b4fc';
+                if (record.status === 'dispatching') statusColor = '#fbbf24';
+                if (record.status === 'completed' && record.conclusion === 'success') statusColor = '#34d399';
+                if (isPartialSuccess) statusColor = '#fbbf24';
+                else if (record.status === 'completed' && record.conclusion === 'failure') statusColor = '#f87171';
+                if (record.status === 'completed' && record.conclusion === 'trigger_failed') statusColor = '#f87171';
                 if (record.status === 'completed' && record.conclusion === 'cancelled') statusColor = '#b9bec7';
                 if (record.status === 'cancel_requested') statusColor = '#ffd27a';
-                html += '<div style="padding:10px 12px; background:rgba(255,255,255,0.03); border-radius:8px;">';
+                html += '<div class="build-record-card">';
                 html += '<div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px;">';
-                html += '<div style="display:flex; flex-direction:column; gap:6px; min-width:0;">';
-                html += '<div style="color:#fff; font-size:13px;">' + record.profile + ' · ' + record.tag + '</div>';
-                html += '<div style="color:#aaa; font-size:12px;">内核: ' + escapeHtml(formatBuildCoreLabel(record.core || getSelectedBuildCore())) + ' · 分支: ' + record.branch + ' · 平台: ' + record.platforms + '</div>';
-                html += '<div style="color:#888; font-size:12px;">创建时间: ' + record.created_at + '</div>';
+                html += '<div style="display:flex; flex-direction:column; gap:6px; min-width:0; flex:1;">';
+                html += '<div style="color:#f1f5f9; font-size:13.5px; font-weight:600;">' + escapeHtml(record.profile) + ' · ' + escapeHtml(record.tag) + '</div>';
+                html += '<div style="color:#94a3b8; font-size:12px;">内核: ' + escapeHtml(formatBuildCoreLabel(record.core || getSelectedBuildCore())) + ' · 分支: ' + escapeHtml(record.branch) + ' · 平台: ' + escapeHtml(record.platforms) + '</div>';
+                html += '<div style="color:#64748b; font-size:12px;">创建时间: ' + escapeHtml(record.created_at) + '</div>';
+                html += renderBuildRecordPlatformChips(record);
                 html += '</div>';
                 var actionButtonsHtml = '';
                 if (record.status === 'completed') {
-                    actionButtonsHtml = '<button type="button" class="btn" style="padding:6px 10px; font-size:12px; background:rgba(255,68,68,0.18); color:#ff9a9a; border:1px solid rgba(255,68,68,0.35);" onclick="deleteMyBuildRecord(' + record.id + ')">删除记录</button>';
+                    actionButtonsHtml = '<button type="button" class="btn btn-danger" style="padding:6px 10px; font-size:12px;" onclick="deleteMyBuildRecord(' + record.id + ')">删除记录</button>';
                 } else if (record.status === 'cancel_requested') {
-                    actionButtonsHtml = '<button type="button" class="btn" style="padding:6px 10px; font-size:12px; background:rgba(255,170,0,0.12); color:#a58a4f; border:1px solid rgba(255,170,0,0.2);" disabled title="已提交停止请求，等待 GitHub 确认取消">停止中...</button>';
-                    actionButtonsHtml += '<button type="button" class="btn" style="padding:6px 10px; font-size:12px; background:rgba(255,68,68,0.18); color:#ff9a9a; border:1px solid rgba(255,68,68,0.35);" onclick="deleteMyBuildRecord(' + record.id + ')">删除记录</button>';
+                    actionButtonsHtml = '<button type="button" class="btn btn-warn" style="padding:6px 10px; font-size:12px;" disabled title="已提交停止请求，等待 GitHub 确认取消">停止中...</button>';
+                    actionButtonsHtml += '<button type="button" class="btn btn-danger" style="padding:6px 10px; font-size:12px;" onclick="deleteMyBuildRecord(' + record.id + ')">删除记录</button>';
                 } else {
-                    actionButtonsHtml = '<button type="button" class="btn" style="padding:6px 10px; font-size:12px; background:rgba(255,170,0,0.12); color:#ffd27a; border:1px solid rgba(255,170,0,0.35);" onclick="cancelMyBuildRecord(' + record.id + ')">停止打包</button>';
-                    actionButtonsHtml += '<button type="button" class="btn" style="padding:6px 10px; font-size:12px; background:rgba(255,68,68,0.18); color:#ff9a9a; border:1px solid rgba(255,68,68,0.35);" onclick="deleteMyBuildRecord(' + record.id + ')">删除记录</button>';
+                    actionButtonsHtml = '<button type="button" class="btn btn-warn" style="padding:6px 10px; font-size:12px;" onclick="cancelMyBuildRecord(' + record.id + ')">停止打包</button>';
+                    actionButtonsHtml += '<button type="button" class="btn btn-danger" style="padding:6px 10px; font-size:12px;" onclick="deleteMyBuildRecord(' + record.id + ')">删除记录</button>';
                 }
                 html += '<div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px; flex-shrink:0;">';
-                html += '<span style="color:' + statusColor + '; font-size:12px;">' + statusText + '</span>';
+                html += '<span style="color:' + statusColor + '; font-size:12px; font-weight:600;">' + escapeHtml(statusText) + '</span>';
                 if (record.download_ready) {
-                    html += '<button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:12px; font-weight:600;" onclick="toggleBuildAssets(' + record.id + ')">下载文件</button>';
+                    html += '<button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:12px; font-weight:600;" onclick="toggleBuildAssets(' + record.id + ')">' + (isPartialSuccess ? '下载已成功产物' : '下载文件') + '</button>';
                 } else if (record.release_expired) {
                     html += '<button type="button" class="btn btn-secondary" style="padding:6px 10px; font-size:12px;" onclick="toggleBuildAssets(' + record.id + ')">文件已过期</button>';
                 } else {
@@ -9070,6 +9569,9 @@
                 progress_text: record.progress_text || '',
                 progress_stage: record.progress_stage || '',
                 progress_details: Array.isArray(record.progress_details) ? record.progress_details : [],
+                succeeded_platforms: Array.isArray(record.succeeded_platforms) ? record.succeeded_platforms : [],
+                failed_platforms: Array.isArray(record.failed_platforms) ? record.failed_platforms : [],
+                partial_success: !!record.partial_success,
                 created_at: record.created_at || '',
                 updated_at: record.updated_at || '',
                 inputs: {
@@ -9134,11 +9636,19 @@
         async function loadMyBuildRecords() {
             try {
                 buildAssetCache = {};
-                var response = await api('GET', appendBuildClientQuery('/build/records?limit=3'));
+                var selectedProfile = getSelectedProfileKey();
+                var path = '/build/records?limit=6';
+                if (selectedProfile) {
+                    path += '&profile=' + encodeURIComponent(selectedProfile);
+                }
+                var response = await api('GET', appendBuildClientQuery(path));
                 if (!response) return [];
                 var data = await response.json();
                 if (!response.ok) {
                     throw new Error(data.error || '加载打包记录失败');
+                }
+                if (selectedProfile && getSelectedProfileKey() !== selectedProfile) {
+                    return [];
                 }
                 myBuildRecordsCache = data.records || [];
                 renderMyBuildRecords(myBuildRecordsCache);
@@ -9383,7 +9893,7 @@
         }
 
         function initSwitches() {
-            ['preferEncrypt', 'useExclusiveMode', 'autoTestAfterLogin', 'autoOfflineEnabled', 'subscriptionCacheEnabled', 'hideTrafficDetails', 'hideNodeStatus', 'showDedicatedNodes', 'showIpInfo', 'latencyReductionEnabled', 'noticeAutoOpenOnStartup', 'showCustomRuleEntry', 'checkinShowButton', 'authPagesSupportShowButton', 'giftCardShowButton', 'utilitySpeedShowButton', 'utilityCfSpeedShowButton', 'utilityCfSpeedAutoReplaceEnabled', 'utilityIpLookupShowButton', 'utilityMediaUnlockShowButton', 'utilityGoogleServicesShowButton', 'utilityChainProxyShowButton', 'popularAppsShowSection', 'authBackgroundEnabled'].forEach(function(id) {
+            ['preferEncrypt', 'useExclusiveMode', 'autoTestAfterLogin', 'autoOfflineEnabled', 'subscriptionCacheEnabled', 'hideTrafficDetails', 'hideNodeStatus', 'showDedicatedNodes', 'showIpInfo', 'latencyReductionEnabled', 'noticeAutoOpenOnStartup', 'directMessageEnabled', 'showCustomRuleEntry', 'checkinShowButton', 'authPagesSupportShowButton', 'giftCardShowButton', 'utilitySpeedShowButton', 'utilityCfSpeedShowButton', 'utilityCfSpeedAutoReplaceEnabled', 'utilityIpLookupShowButton', 'utilityMediaUnlockShowButton', 'utilityGoogleServicesShowButton', 'utilityChainProxyShowButton', 'popularAppsShowSection', 'authBackgroundEnabled'].forEach(function(id) {
                 var el = document.getElementById(id);
                 var label = document.getElementById(id + 'Label');
                 el.addEventListener('change', function() {
@@ -9428,6 +9938,19 @@
                 this.value = normalizeLatencyReductionValue(this.value);
                 formToYaml();
             });
+            document.getElementById('directMessagePollIntervalSeconds').addEventListener('change', function() {
+                this.value = normalizeDirectMessagePollIntervalSeconds(this.value);
+                formToYaml();
+                scheduleAutoSaveCurrentProfile('定向站内信轮询间隔已自动保存');
+            });
+        }
+
+        function normalizeDirectMessagePollIntervalSeconds(value) {
+            var parsed = parseInt(value, 10);
+            if (!Number.isFinite(parsed)) return 60;
+            if (parsed < 15) return 15;
+            if (parsed > 600) return 600;
+            return parsed;
         }
 
         function normalizeUiVariant(value) {
@@ -10345,7 +10868,7 @@
             var overlay = document.createElement('div');
             overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:24px;';
             var dialog = document.createElement('div');
-            dialog.style.cssText = 'width:min(760px,96vw);max-height:88vh;display:flex;flex-direction:column;background:#202033;border:1px solid rgba(0,212,255,.35);border-radius:12px;box-shadow:0 20px 70px rgba(0,0,0,.5);padding:20px;';
+            dialog.style.cssText = 'width:min(760px,96vw);max-height:88vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#161b26 0%,#10141e 100%);border:1px solid rgba(129,140,248,.32);border-radius:16px;box-shadow:0 24px 72px rgba(0,0,0,.55);padding:22px;';
             var title = document.createElement('h3');
             title.textContent = '选择要附加的订阅节点';
             title.style.margin = '0 0 14px';
@@ -11171,7 +11694,6 @@
 
             refreshRemoteConfigSourceTargets();
             syncRemoteConfigJsonPreview({ silentStatus: true });
-            renderRemoteConfigHistoryRecords();
             syncDerivedProviderName();
             setRemoteConfigStatus('请先完善必填项；如果不需要加密，可直接下载使用，如需更高安全性再生成密钥并执行加密。', 'info');
         }
@@ -11364,54 +11886,148 @@
 
         function formatRemoteConfigHistoryTime(value) {
             if (!value) return '-';
-            var date = new Date(value);
+            var normalized = String(value).trim();
+            if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(normalized)) {
+                normalized = normalized.replace(' ', 'T') + 'Z';
+            }
+            var date = new Date(normalized);
             if (isNaN(date.getTime())) return value;
             return date.toLocaleString('zh-CN', { hour12: false });
         }
 
-        function loadRemoteConfigHistoryRecords() {
+        function readLegacyLocalRemoteConfigHistoryRecords() {
             try {
-                var raw = localStorage.getItem(REMOTE_CONFIG_HISTORY_STORAGE_KEY);
+                var raw = localStorage.getItem(LEGACY_REMOTE_CONFIG_HISTORY_STORAGE_KEY);
                 var parsed = raw ? JSON.parse(raw) : [];
-                remoteConfigHistoryRecords = Array.isArray(parsed) ? parsed.filter(function(item) {
-                    return item && item.id && item.content;
-                }).slice(0, 10) : [];
+                if (!Array.isArray(parsed)) return [];
+                return parsed.filter(function(item) {
+                    return item && typeof item.content === 'string' && item.content.trim() !== '';
+                }).slice(0, 20);
             } catch (e) {
-                console.log('加载远程配置记录失败:', e.message);
+                return [];
+            }
+        }
+
+        function renderLegacyRemoteConfigImportBanner() {
+            var banner = document.getElementById('remoteConfigLegacyImportBanner');
+            if (!banner) return;
+            var legacyRecords = readLegacyLocalRemoteConfigHistoryRecords();
+            if (!legacyRecords.length) {
+                banner.style.display = 'none';
+                banner.innerHTML = '';
+                return;
+            }
+            banner.style.display = 'block';
+            banner.innerHTML =
+                '<div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">' +
+                '<div>检测到当前浏览器残留 <strong>' + escapeHtml(String(legacyRecords.length)) + '</strong> 条旧版缓存记录（旧缓存不区分账号）。请确认属于当前账号后再手动导入，避免误导入其他账号的配置。</div>' +
+                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-primary" onclick="importLegacyLocalRemoteConfigHistory()">导入到当前账号</button>' +
+                '<button type="button" class="btn btn-secondary" onclick="clearLegacyLocalRemoteConfigHistory()">清空本地旧缓存</button>' +
+                '</div>' +
+                '</div>';
+        }
+
+        async function fetchRemoteConfigHistoryRecords() {
+            var selectedProfile = getSelectedProfileKey();
+            if (!selectedProfile && !isAdminSession()) {
                 remoteConfigHistoryRecords = [];
+                remoteConfigHistoryLoading = false;
+                remoteConfigHistoryLoadError = '';
+                renderRemoteConfigHistoryRecords();
+                return remoteConfigHistoryRecords;
+            }
+            remoteConfigHistoryLoading = true;
+            remoteConfigHistoryLoadError = '';
+            renderRemoteConfigHistoryRecords();
+            try {
+                var path = '/remote-config/history?limit=' + encodeURIComponent(String(remoteConfigHistoryMaxLimit));
+                if (selectedProfile) {
+                    path += '&profile=' + encodeURIComponent(selectedProfile);
+                }
+                var response = await api('GET', appendBuildClientQuery(path));
+                if (!response) return remoteConfigHistoryRecords;
+                var data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || '加载远程配置记录失败');
+                }
+                if (selectedProfile && getSelectedProfileKey() !== selectedProfile) {
+                    return remoteConfigHistoryRecords;
+                }
+                remoteConfigHistoryRecords = Array.isArray(data.records) ? data.records : [];
+                if (data.max_limit && Number(data.max_limit) > 0) {
+                    remoteConfigHistoryMaxLimit = Number(data.max_limit);
+                }
+            } catch (e) {
+                remoteConfigHistoryLoadError = e.message || '加载失败';
+                remoteConfigHistoryRecords = [];
+            } finally {
+                remoteConfigHistoryLoading = false;
+                renderRemoteConfigHistoryRecords();
             }
             return remoteConfigHistoryRecords;
         }
 
-        function persistRemoteConfigHistoryRecords() {
+        async function importLegacyLocalRemoteConfigHistory() {
+            var legacyRecords = readLegacyLocalRemoteConfigHistoryRecords();
+            if (!legacyRecords.length) {
+                renderLegacyRemoteConfigImportBanner();
+                showAppAlert('当前浏览器没有可导入的旧版缓存记录。', '提示');
+                return;
+            }
+            var previewLines = legacyRecords.slice(0, 8).map(function(item, idx) {
+                var title = item.profile_name || item.provider_key || '未命名配置';
+                var extra = item.website_url ? ('（' + item.website_url + '）') : '';
+                return (idx + 1) + '. ' + title + extra;
+            });
+            if (legacyRecords.length > 8) {
+                previewLines.push('...共 ' + legacyRecords.length + ' 条记录');
+            }
+            var confirmText = '请确认以下旧版浏览器缓存均属于当前登录账号：\n' + previewLines.join('\n') + '\n\n确认导入到当前账号的服务端记录吗？';
+            if (!await showAppConfirm(confirmText, '导入本地旧缓存', '确认导入')) {
+                return;
+            }
             try {
-                localStorage.setItem(REMOTE_CONFIG_HISTORY_STORAGE_KEY, JSON.stringify(remoteConfigHistoryRecords.slice(0, 10)));
+                var payloadRecords = legacyRecords.map(function(item) {
+                    return {
+                        profile_name: String(item.profile_name || '').trim(),
+                        content: String(item.content || ''),
+                        saved_at: String(item.saved_at || '')
+                    };
+                });
+                var response = await api('POST', appendBuildClientQuery('/remote-config/history/import'), {
+                    records: payloadRecords
+                });
+                if (!response) return;
+                var data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || '导入失败');
+                }
+                remoteConfigHistoryRecords = Array.isArray(data.records) ? data.records : [];
+                renderRemoteConfigHistoryRecords();
+                var tip = (data.message || '导入成功') + '。若同一浏览器无需再为其他账号导入，可点击“清空本地旧缓存”移除浏览器残留。';
+                setRemoteConfigStatus(tip, 'success');
+                showAppAlert(tip, '导入完成');
             } catch (e) {
-                console.log('保存远程配置记录失败:', e.message);
+                showAppAlert('导入失败：' + e.message, '提示');
+                setRemoteConfigStatus('导入本地旧缓存失败：' + e.message, 'error');
             }
         }
 
-        function buildRemoteConfigHistoryRecord(profileName, content) {
-            var data = JSON.parse(content);
-            var providerKeys = data.panels && typeof data.panels === 'object' ? Object.keys(data.panels) : [];
-            var providerKey = providerKeys.length ? providerKeys[0] : '';
-            var siteCount = 0;
-            var updateCount = Array.isArray(data.update) ? data.update.length : 0;
-            providerKeys.forEach(function(key) {
-                var items = Array.isArray(data.panels[key]) ? data.panels[key] : [];
-                siteCount += items.filter(function(item) { return item && item.url; }).length;
-            });
-            return {
-                id: 'remote-config-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
-                profile_name: profileName || '',
-                panel_type: data.panelType || '',
-                website_url: data.websiteUrl || '',
-                provider_key: providerKey,
-                site_count: siteCount,
-                update_count: updateCount,
-                saved_at: new Date().toISOString(),
-                content: content
-            };
+        async function clearLegacyLocalRemoteConfigHistory() {
+            var legacyRecords = readLegacyLocalRemoteConfigHistoryRecords();
+            if (!legacyRecords.length) {
+                renderLegacyRemoteConfigImportBanner();
+                return;
+            }
+            if (!await showAppConfirm('清空后将删除当前浏览器残留的 ' + legacyRecords.length + ' 条旧版缓存（不会影响已保存到服务端的记录），确定继续吗？', '清空本地旧缓存', '确认清空')) {
+                return;
+            }
+            try {
+                localStorage.removeItem(LEGACY_REMOTE_CONFIG_HISTORY_STORAGE_KEY);
+            } catch (e) {}
+            renderLegacyRemoteConfigImportBanner();
+            setRemoteConfigStatus('已清空当前浏览器的旧版缓存记录。', 'success');
         }
 
         function applyRemoteConfigData(data, options) {
@@ -11455,9 +12071,9 @@
         }
 
         function getRemoteConfigHistoryRecordById(recordId) {
-            loadRemoteConfigHistoryRecords();
+            var targetId = String(recordId || '');
             for (var i = 0; i < remoteConfigHistoryRecords.length; i++) {
-                if (remoteConfigHistoryRecords[i].id === recordId) {
+                if (String(remoteConfigHistoryRecords[i].id) === targetId) {
                     return remoteConfigHistoryRecords[i];
                 }
             }
@@ -11465,61 +12081,78 @@
         }
 
         function renderRemoteConfigHistoryRecords() {
-            loadRemoteConfigHistoryRecords();
+            renderLegacyRemoteConfigImportBanner();
             var container = document.getElementById('remoteConfigHistoryList');
             if (!container) return;
+            if (remoteConfigHistoryLoading) {
+                container.innerHTML = '<div class="remote-config-history-empty">正在从服务器加载最近保存记录...</div>';
+                return;
+            }
+            if (remoteConfigHistoryLoadError) {
+                container.innerHTML = '<div class="remote-config-history-empty">加载失败：' + escapeHtml(remoteConfigHistoryLoadError) + ' <button type="button" class="btn btn-secondary" style="margin-left:8px;" onclick="fetchRemoteConfigHistoryRecords()">重试</button></div>';
+                return;
+            }
             if (!remoteConfigHistoryRecords.length) {
-                container.innerHTML = '<div class="remote-config-history-empty">暂无记录。点击“保存当前配置”后，这里会保留最近 10 条 remote.config.json 记录。</div>';
+                container.innerHTML = '<div class="remote-config-history-empty">暂无记录。点击“保存当前配置”后，这里会保存在服务端最近 ' + escapeHtml(String(remoteConfigHistoryMaxLimit)) + ' 条 remote.config.json 记录。</div>';
                 return;
             }
 
             var html = '';
             remoteConfigHistoryRecords.forEach(function(record) {
                 var recordTitle = record.profile_name || record.provider_key || '未命名配置';
+                var recordId = String(record.id);
                 html += '<div class="remote-config-history-item">';
                 html += '<div class="remote-config-history-header">';
                 html += '<div class="remote-config-history-title">' + escapeHtml(recordTitle) + '</div>';
-                html += '<div class="remote-config-history-time">' + escapeHtml(formatRemoteConfigHistoryTime(record.saved_at)) + '</div>';
+                html += '<div class="remote-config-history-time">' + escapeHtml(formatRemoteConfigHistoryTime(record.saved_at || record.updated_at)) + '</div>';
                 html += '</div>';
                 html += '<div class="remote-config-history-meta">面板类型：' + escapeHtml(record.panel_type || '-') + ' · 站点分组名称：' + escapeHtml(record.provider_key || '-') + ' · 站点数：' + escapeHtml(String(record.site_count || 0)) + ' · 更新项：' + escapeHtml(String(record.update_count || 0)) + '</div>';
                 if (record.website_url) {
                     html += '<div class="remote-config-history-meta">官网地址：' + escapeHtml(record.website_url) + '</div>';
                 }
                 html += '<div class="remote-config-history-actions">';
-                html += '<button type="button" class="btn btn-secondary" data-record-id="' + escapeHtml(record.id) + '" onclick="applyRemoteConfigHistoryRecord(this.dataset.recordId)">载入到当前表单</button>';
-                html += '<button type="button" class="btn btn-secondary" data-record-id="' + escapeHtml(record.id) + '" onclick="downloadRemoteConfigHistoryRecord(this.dataset.recordId)">下载 JSON</button>';
-                html += '<button type="button" class="btn btn-warning" data-record-id="' + escapeHtml(record.id) + '" onclick="deleteRemoteConfigHistoryRecord(this.dataset.recordId)">删除</button>';
+                html += '<button type="button" class="btn btn-secondary" data-record-id="' + escapeHtml(recordId) + '" onclick="applyRemoteConfigHistoryRecord(this.dataset.recordId)">载入到当前表单</button>';
+                html += '<button type="button" class="btn btn-secondary" data-record-id="' + escapeHtml(recordId) + '" onclick="downloadRemoteConfigHistoryRecord(this.dataset.recordId)">下载 JSON</button>';
+                html += '<button type="button" class="btn btn-warning" data-record-id="' + escapeHtml(recordId) + '" onclick="deleteRemoteConfigHistoryRecord(this.dataset.recordId)">删除</button>';
                 html += '</div>';
                 html += '</div>';
             });
             container.innerHTML = html;
         }
 
-        function saveCurrentRemoteConfig() {
+        async function saveCurrentRemoteConfig() {
             if (!validateRemoteConfigBeforeSave(true)) {
                 return;
             }
-	            var selectedProfile = getSelectedProfileDisplayName();
+            var selectedProfile = getSelectedProfileDisplayName();
             var appTitle = String(document.getElementById('appTitle').value || '').trim();
             var providerKey = String(document.getElementById('remoteConfigProviderKey').value || '').trim();
-            saveRemoteConfigHistoryRecord(selectedProfile || appTitle || providerKey || '远程配置');
+            await saveRemoteConfigHistoryRecord(selectedProfile || appTitle || providerKey || '远程配置');
         }
 
-        function saveRemoteConfigHistoryRecord(profileName) {
+        async function saveRemoteConfigHistoryRecord(profileName) {
             try {
                 var content = buildRemoteConfigTemplateString(true);
-                var record = buildRemoteConfigHistoryRecord(profileName, content);
-                loadRemoteConfigHistoryRecords();
-                remoteConfigHistoryRecords = remoteConfigHistoryRecords.filter(function(item) {
-                    return item.content !== content;
+                var response = await api('POST', appendBuildClientQuery('/remote-config/history'), {
+                    profile_name: profileName || '',
+                    content: content
                 });
-                remoteConfigHistoryRecords.unshift(record);
-                remoteConfigHistoryRecords = remoteConfigHistoryRecords.slice(0, 10);
-                persistRemoteConfigHistoryRecords();
-                renderRemoteConfigHistoryRecords();
-                setRemoteConfigStatus('已保存当前配置，并更新最近保存记录。', 'success');
+                if (!response) return;
+                var data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || '保存失败');
+                }
+                if (Array.isArray(data.records)) {
+                    remoteConfigHistoryRecords = data.records;
+                    renderRemoteConfigHistoryRecords();
+                } else {
+                    await fetchRemoteConfigHistoryRecords();
+                }
+                setRemoteConfigStatus('已保存当前配置到服务器，并更新最近保存记录。', 'success');
             } catch (e) {
                 console.log('写入远程配置记录失败:', e.message);
+                showAppAlert('保存远程配置记录失败：' + e.message, '提示');
+                setRemoteConfigStatus('保存远程配置记录失败：' + e.message, 'error');
             }
         }
 
@@ -11601,13 +12234,22 @@
             if (!await showAppConfirm('删除后将无法在最近保存记录中恢复，确定继续吗？', '删除远程配置记录', '确认删除')) {
                 return;
             }
-            loadRemoteConfigHistoryRecords();
-            remoteConfigHistoryRecords = remoteConfigHistoryRecords.filter(function(item) {
-                return item.id !== recordId;
-            });
-            persistRemoteConfigHistoryRecords();
-            renderRemoteConfigHistoryRecords();
-            setRemoteConfigStatus('已删除所选远程配置记录。', 'success');
+            try {
+                var response = await api('DELETE', appendBuildClientQuery('/remote-config/history/' + encodeURIComponent(String(record.id))));
+                if (!response) return;
+                var data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || '删除失败');
+                }
+                remoteConfigHistoryRecords = remoteConfigHistoryRecords.filter(function(item) {
+                    return String(item.id) !== String(record.id);
+                });
+                renderRemoteConfigHistoryRecords();
+                setRemoteConfigStatus('已删除所选远程配置记录。', 'success');
+            } catch (e) {
+                showAppAlert('删除远程配置记录失败：' + e.message, '提示');
+                setRemoteConfigStatus('删除远程配置记录失败：' + e.message, 'error');
+            }
         }
 
 
@@ -12264,6 +12906,24 @@
             var noticeAutoOpenOnStartup = noticeAutoOpenMatch ? noticeAutoOpenMatch[1] === 'true' : false;
             document.getElementById('noticeAutoOpenOnStartup').checked = noticeAutoOpenOnStartup;
             document.getElementById('noticeAutoOpenOnStartupLabel').textContent = noticeAutoOpenOnStartup ? '开启' : '关闭';
+            var directMessageBlock =
+                extractNestedYamlBlock(yaml, ['xboard', 'ui', 'direct_message']) ||
+                extractNestedYamlBlock(yaml, ['xboard', 'ui', 'directMessage']) ||
+                extractNamedYamlBlock(yaml, 'direct_message') ||
+                extractNamedYamlBlock(yaml, 'directMessage');
+            var directMessageEnabled = parseYamlBlockBool(
+                directMessageBlock,
+                'enabled',
+                parseYamlBlockBool(directMessageBlock, 'enable', false)
+            );
+            document.getElementById('directMessageEnabled').checked = directMessageEnabled;
+            document.getElementById('directMessageEnabledLabel').textContent = directMessageEnabled ? '开启' : '关闭';
+            var dmPollMatch = directMessageBlock
+                ? directMessageBlock.match(/^\s*(?:poll_interval_seconds|pollIntervalSeconds):\s*(\d+)/m)
+                : null;
+            document.getElementById('directMessagePollIntervalSeconds').value = dmPollMatch
+                ? normalizeDirectMessagePollIntervalSeconds(dmPollMatch[1])
+                : 60;
             var showCustomRuleEntryMatch =
                 yaml.match(/ui:\s*\n(?:[\s\S]*?)^\s{4}proxy_groups:\s*\n(?:[\s\S]*?)^\s{6}show_custom_rule_entry:\s*(true|false)/m) ||
                 yaml.match(/proxy_groups:\s*\n(?:[\s\S]*?)show_custom_rule_entry:\s*(true|false)/);
@@ -12398,10 +13058,10 @@
         var buildStatusGitHubSyncIntervalMs = 3 * 60 * 1000;
 
         function getBuildPollKey() {
-            var session = getSession();
+            var accountKey = getSessionAccountKey(getSession());
             var clientSuffix = ':' + BUILD_CLIENT;
-            if (session && session.name) {
-                return BUILD_POLL_KEY_BASE + ':' + session.name + clientSuffix;
+            if (accountKey) {
+                return BUILD_POLL_KEY_BASE + ':' + accountKey + clientSuffix;
             }
             return BUILD_POLL_KEY_BASE + clientSuffix;
         }
@@ -12818,6 +13478,10 @@
                     return 'macOS Intel';
                 case 'macos-arm64':
                     return 'macOS Apple Silicon';
+                case 'openwrt':
+                    return '软路由';
+                case 'ios':
+                    return 'iOS';
                 default:
                     return label || key || '平台';
             }
@@ -12850,16 +13514,23 @@
             if (details.length === 0) {
                 return html;
             }
+            var recordId = Number((data && data.record_id) || buildProgressRecordId || 0);
             details.forEach(function(detail) {
                 var statusClass = normalizeBuildDetailStatusClass(detail);
                 var icon = getStatusIcon(detail.status || 'queued', detail.conclusion || '');
-                var label = formatBuildProgressPlatformLabel(detail.key || '', detail.label || '');
+                var key = String(detail.key || '').trim();
+                var label = formatBuildProgressPlatformLabel(key, detail.label || '');
                 var hint = formatBuildProgressDetailHint(detail);
+                var retryBtnHtml = '';
+                if (recordId > 0 && key && isBuildDetailRetryable(detail)) {
+                    retryBtnHtml = '<button type="button" class="btn btn-secondary build-job-retry-btn" onclick="retryBuildRecordPlatforms(' + recordId + ', \'' + escapeHtml(key) + '\', this)">↻ 重试该平台</button>';
+                }
                 html += '<div class="build-job-item ' + statusClass + '">' +
                     '<div class="build-job-header">' +
                         '<span class="build-job-icon">' + escapeHtml(icon) + '</span>' +
                         '<span class="build-job-name">' + escapeHtml(label) + '</span>' +
                         '<span class="build-job-step-hint">' + escapeHtml(hint) + '</span>' +
+                        retryBtnHtml +
                     '</div>' +
                 '</div>';
             });
