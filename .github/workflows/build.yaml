@@ -1552,6 +1552,31 @@ jobs:
           printf '%s\n' "$FINAL_ASSET_COUNT"
           rm -f asset_count.txt
 
+      - name: Clean Self-Hosted Build Artifacts
+        if: always() && matrix.is_self_hosted == true
+        shell: bash
+        run: |
+          rm -rf \
+            source/dist \
+            source/build \
+            source/libclash \
+            source/macos/Pods \
+            source/ios/Pods \
+            source/build.log || true
+          # 仅清理属于本 Runner 工作目录的 Xcode DerivedData，不碰本机其他开发项目
+          if [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]; then
+            for dd in "$HOME/Library/Developer/Xcode/DerivedData"/*; do
+              [ -f "$dd/info.plist" ] || continue
+              if grep -q "actions-runner-nexgen/_work" "$dd/info.plist" 2>/dev/null; then
+                rm -rf "$dd" || true
+              fi
+            done
+          fi
+          if [ -d "$HOME/actions-runner-nexgen/_diag" ]; then
+            find "$HOME/actions-runner-nexgen/_diag" -type f -mtime +7 -delete 2>/dev/null || true
+          fi
+          echo "已清理本机自托管 Runner 的 Flutter 临时产物、DerivedData 与 7 天前诊断日志"
+
   build-linux:
     permissions:
       contents: write

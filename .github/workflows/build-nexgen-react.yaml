@@ -1526,8 +1526,16 @@ jobs:
         if: always() && matrix.is_self_hosted == true
         shell: bash
         run: |
-          rm -rf source/dist/*.dmg source/dist/*.pkg profile.yaml || true
-          echo "已清理本机自托管 Runner 的临时打包产物"
+          rm -rf \
+            source/dist \
+            source/src-tauri/target \
+            source/core/desktop-bin \
+            source/release \
+            profile.yaml || true
+          if [ -d "$HOME/actions-runner-nexgen/_diag" ]; then
+            find "$HOME/actions-runner-nexgen/_diag" -type f -mtime +7 -delete 2>/dev/null || true
+          fi
+          echo "已清理本机自托管 Runner 的临时产物、编译中间目录与 7 天前诊断日志"
 
   # 从 Draft Release 汇总所有平台产物并回传合集包
   merge-artifacts:
