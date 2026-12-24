@@ -37,6 +37,11 @@ on:
         required: true
         type: string
         default: 'all'
+      macos_runner:
+        description: '可选覆盖 macOS 托管 runner（默认 macos-15，可选 macos-26、macos-15-intel）'
+        required: false
+        type: string
+        default: 'macos-15'
       request_id:
         description: '构建请求唯一标识'
         required: false
@@ -279,17 +284,22 @@ jobs:
         run: |
           node - <<'NODE' >> "$GITHUB_OUTPUT"
           const raw = `${{ github.event.inputs.platforms }}` || "all";
+          const allowedMacosRunners = new Set(["macos-15", "macos-26", "macos-15-intel"]);
+          const requestedMacosRunner = String(`${{ github.event.inputs.macos_runner }}` || "macos-15").trim();
+          const macosRunner = allowedMacosRunners.has(requestedMacosRunner) ? requestedMacosRunner : "macos-15";
           const catalog = [
             { platform: "windows-amd64", os: "windows-2022", family: "windows", arch: "amd64" },
             { platform: "windows-arm64", os: "windows-2022", family: "windows", arch: "arm64" },
             { platform: "linux-amd64", os: "ubuntu-24.04", family: "linux", arch: "amd64" },
             { platform: "linux-arm64", os: "ubuntu-24.04-arm", family: "linux", arch: "arm64" },
             // macos-14 已于 2026-11-02 退役，macos-15-intel 硬件慢且 Homebrew 已停止为 Intel macOS
-            // 提供预编译 bottle（触发源码编译会卡死 20+ 分钟）。这里统一固定 macos-15（Apple Silicon）：
+            // 提供预编译 bottle。这里默认使用 macos-15（Apple Silicon）：
             // macos-amd64 通过 Go(GOARCH=amd64) 与 Rust(x86_64-apple-darwin) 交叉编译，并由
             // package-macos-pkg.mjs 执行 lipo -verify_arch x86_64 校验产物架构。
-            { platform: "macos-amd64", os: "macos-15", family: "macos", arch: "amd64" },
-            { platform: "macos-arm64", os: "macos-15", family: "macos", arch: "arm64" },
+            // 当同时选择 macos-arm64 与 macos-amd64 时，合并到单台 macOS runner 串行打包，
+            // 将 Apple Silicon 抢机需求减半，避免高峰期双任务同时排队超时。
+            { platform: "macos-amd64", os: macosRunner, family: "macos", arch: "amd64" },
+            { platform: "macos-arm64", os: macosRunner, family: "macos", arch: "arm64" },
             { platform: "android", os: "ubuntu-latest", family: "android", arch: "" },
             { platform: "android-tv", os: "ubuntu-latest", family: "android", arch: "arm64+armv7" },
           ];
@@ -320,7 +330,20 @@ jobs:
             addPlatform(token);
           }
 
-          const include = catalog.filter((item) => selected.has(item.platform));
+          const combineMacos = selected.has("macos-arm64") && selected.has("macos-amd64");
+          const include = [];
+          let addedCombinedMacos = false;
+          for (const item of catalog) {
+            if (!selected.has(item.platform)) continue;
+            if (combineMacos && item.family === "macos") {
+              if (!addedCombinedMacos) {
+                include.push({ platform: "macos", os: macosRunner, family: "macos", arch: "arm64+amd64" });
+                addedCombinedMacos = true;
+              }
+              continue;
+            }
+            include.push(item);
+          }
           if (include.length === 0) {
             throw new Error(`无效的打包平台选择：${raw}`);
           }
@@ -440,11 +463,17 @@ jobs:
         if: matrix.family == 'macos'
         shell: bash
         run: |
-          if [ "${{ matrix.platform }}" = "macos-arm64" ]; then
-            retry rustup target add aarch64-apple-darwin
-          else
-            retry rustup target add x86_64-apple-darwin
-          fi
+          case "${{ matrix.platform }}" in
+            macos)
+              retry rustup target add aarch64-apple-darwin x86_64-apple-darwin
+              ;;
+            macos-arm64)
+              retry rustup target add aarch64-apple-darwin
+              ;;
+            *)
+              retry rustup target add x86_64-apple-darwin
+              ;;
+          esac
 
       - name: 配置 Windows MSVC 编译环境
         if: matrix.family == 'windows'
@@ -745,21 +774,35 @@ jobs:
           # 这里只出 app：dmg 与 pkg 由 scripts/tauri-wrapper.mjs 在 tauri build 后追加生成。
           # dmg 走 appdmg（直接写 .DS_Store，不经过 Finder），CI 无图形会话时也能有正确布局；
           # Tauri 内置的 dmg bundler 依赖 AppleScript 遥控 Finder，CI 上会被跳过导致无布局。
-          if [ "${{ matrix.platform }}" = "macos-arm64" ]; then
-            npm run desktop:core -- --target aarch64-apple-darwin
-            npm run package:macos -- --targets arm64 --bundles app
-          else
-            npm run desktop:core -- --target x86_64-apple-darwin
-            npm run package:macos -- --targets amd64 --bundles app
-          fi
+          # 双架构模式由 package-app.mjs 串行执行 arm64 与 amd64 并在全部完成后统一收集到 dist/，
+          # 避免两次 Vite 构建互相清空前一个架构的安装包。
+          case "${{ matrix.platform }}" in
+            macos)
+              npm run package:macos -- --targets arm64,amd64 --bundles app
+              expected_arches=("arm64" "amd64")
+              ;;
+            macos-arm64)
+              npm run desktop:core -- --target aarch64-apple-darwin
+              npm run package:macos -- --targets arm64 --bundles app
+              expected_arches=("arm64")
+              ;;
+            *)
+              npm run desktop:core -- --target x86_64-apple-darwin
+              npm run package:macos -- --targets amd64 --bundles app
+              expected_arches=("amd64")
+              ;;
+          esac
 
-          dmg_count="$(find dist -maxdepth 1 -type f -name "*.dmg" | wc -l | tr -d ' ')"
-          if [ "$dmg_count" = "0" ]; then
-            echo "::error::macOS DMG 产物缺失，请检查 Tauri dmg 打包是否失败或被 --bundles 配置跳过。"
-            find src-tauri/target -maxdepth 6 -type d -name dmg -print 2>/dev/null || true
-            find dist -maxdepth 1 -type f -print 2>/dev/null || true
-            exit 1
-          fi
+          for expected_arch in "${expected_arches[@]}"; do
+            arch_dmg_count="$(find dist -maxdepth 1 -type f -name "*-macos-${expected_arch}.dmg" | wc -l | tr -d ' ')"
+            arch_pkg_count="$(find dist -maxdepth 1 -type f -name "*-macos-${expected_arch}.pkg" | wc -l | tr -d ' ')"
+            if [ "$arch_dmg_count" = "0" ] || [ "$arch_pkg_count" = "0" ]; then
+              echo "::error::macOS ${expected_arch} 安装包缺失（dmg=${arch_dmg_count}, pkg=${arch_pkg_count}），请检查打包日志。"
+              find src-tauri/target -maxdepth 6 -type d \( -name dmg -o -name pkg \) -print 2>/dev/null || true
+              find dist -maxdepth 1 -type f -print 2>/dev/null || true
+              exit 1
+            fi
+          done
           echo "=== macOS artifacts ==="
           ls -lh dist/
 
