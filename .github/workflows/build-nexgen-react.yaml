@@ -38,7 +38,7 @@ on:
         type: string
         default: 'all'
       macos_runner:
-        description: '可选覆盖 macOS 托管 runner（默认 macos-15，可选 macos-26、macos-15-intel）'
+        description: '可选覆盖 macOS runner（默认 macos-15，可选 local-mac、macos-26、macos-15-intel）'
         required: false
         type: string
         default: 'macos-15'
@@ -284,24 +284,28 @@ jobs:
         run: |
           node - <<'NODE' >> "$GITHUB_OUTPUT"
           const raw = `${{ github.event.inputs.platforms }}` || "all";
-          const allowedMacosRunners = new Set(["macos-15", "macos-26", "macos-15-intel"]);
+          const allowedMacosRunners = new Set(["macos-15", "macos-26", "macos-15-intel", "local-mac"]);
           const requestedMacosRunner = String(`${{ github.event.inputs.macos_runner }}` || "macos-15").trim();
-          const macosRunner = allowedMacosRunners.has(requestedMacosRunner) ? requestedMacosRunner : "macos-15";
+          const macosRunnerChoice = allowedMacosRunners.has(requestedMacosRunner) ? requestedMacosRunner : "macos-15";
+          const macosIsSelfHosted = macosRunnerChoice === "local-mac";
+          const macosRunner = macosIsSelfHosted
+            ? ["self-hosted", "macOS", "ARM64", "local-mac"]
+            : macosRunnerChoice;
           const catalog = [
-            { platform: "windows-amd64", os: "windows-2022", family: "windows", arch: "amd64" },
-            { platform: "windows-arm64", os: "windows-2022", family: "windows", arch: "arm64" },
-            { platform: "linux-amd64", os: "ubuntu-24.04", family: "linux", arch: "amd64" },
-            { platform: "linux-arm64", os: "ubuntu-24.04-arm", family: "linux", arch: "arm64" },
+            { platform: "windows-amd64", os: "windows-2022", family: "windows", arch: "amd64", is_self_hosted: false },
+            { platform: "windows-arm64", os: "windows-2022", family: "windows", arch: "arm64", is_self_hosted: false },
+            { platform: "linux-amd64", os: "ubuntu-24.04", family: "linux", arch: "amd64", is_self_hosted: false },
+            { platform: "linux-arm64", os: "ubuntu-24.04-arm", family: "linux", arch: "arm64", is_self_hosted: false },
             // macos-14 已于 2026-11-02 退役，macos-15-intel 硬件慢且 Homebrew 已停止为 Intel macOS
-            // 提供预编译 bottle。这里默认使用 macos-15（Apple Silicon）：
+            // 提供预编译 bottle。这里默认使用 macos-15（Apple Silicon），当本地 Mac Runner 在线且开启时自动路由到 local-mac：
             // macos-amd64 通过 Go(GOARCH=amd64) 与 Rust(x86_64-apple-darwin) 交叉编译，并由
             // package-macos-pkg.mjs 执行 lipo -verify_arch x86_64 校验产物架构。
             // 当同时选择 macos-arm64 与 macos-amd64 时，合并到单台 macOS runner 串行打包，
             // 将 Apple Silicon 抢机需求减半，避免高峰期双任务同时排队超时。
-            { platform: "macos-amd64", os: macosRunner, family: "macos", arch: "amd64" },
-            { platform: "macos-arm64", os: macosRunner, family: "macos", arch: "arm64" },
-            { platform: "android", os: "ubuntu-latest", family: "android", arch: "" },
-            { platform: "android-tv", os: "ubuntu-latest", family: "android", arch: "arm64+armv7" },
+            { platform: "macos-amd64", os: macosRunner, family: "macos", arch: "amd64", is_self_hosted: macosIsSelfHosted },
+            { platform: "macos-arm64", os: macosRunner, family: "macos", arch: "arm64", is_self_hosted: macosIsSelfHosted },
+            { platform: "android", os: "ubuntu-latest", family: "android", arch: "", is_self_hosted: false },
+            { platform: "android-tv", os: "ubuntu-latest", family: "android", arch: "arm64+armv7", is_self_hosted: false },
           ];
           const normalizePlatformToken = (value) => {
             const token = String(value || "")
@@ -337,7 +341,7 @@ jobs:
             if (!selected.has(item.platform)) continue;
             if (combineMacos && item.family === "macos") {
               if (!addedCombinedMacos) {
-                include.push({ platform: "macos", os: macosRunner, family: "macos", arch: "arm64+amd64" });
+                include.push({ platform: "macos", os: macosRunner, family: "macos", arch: "arm64+amd64", is_self_hosted: macosIsSelfHosted });
                 addedCombinedMacos = true;
               }
               continue;
@@ -767,9 +771,14 @@ jobs:
           GOFLAGS: '-p=1'
         run: |
           # appdmg 的 package.json 里声明了 os: darwin，放进 devDependencies 会让
-          # ubuntu runner 的 npm ci 直接 EBADPLATFORM 失败，因此改为在 macOS runner 上全局安装。
-          retry npm install -g appdmg@0.6.6
-          export PATH="$(npm prefix -g)/bin:$PATH"
+          # ubuntu runner 的 npm ci 直接 EBADPLATFORM 失败，因此改为在 macOS runner 上按需安装。
+          if command -v appdmg >/dev/null 2>&1; then
+            echo "appdmg 已预装：$(command -v appdmg)"
+          else
+            retry npm install -g appdmg@0.6.6
+            export PATH="$(npm prefix -g)/bin:$PATH"
+          fi
+          rm -rf dist/*.dmg dist/*.pkg
 
           # 这里只出 app：dmg 与 pkg 由 scripts/tauri-wrapper.mjs 在 tauri build 后追加生成。
           # dmg 走 appdmg（直接写 .DS_Store，不经过 Finder），CI 无图形会话时也能有正确布局；
@@ -1512,6 +1521,13 @@ jobs:
           cleanup_upload_stage
           trap - EXIT
           report_build_progress "completed" "completed" "" "success" "80"
+
+      - name: Clean Self-Hosted Build Artifacts
+        if: always() && matrix.is_self_hosted == true
+        shell: bash
+        run: |
+          rm -rf source/dist/*.dmg source/dist/*.pkg profile.yaml || true
+          echo "已清理本机自托管 Runner 的临时打包产物"
 
   # 从 Draft Release 汇总所有平台产物并回传合集包
   merge-artifacts:

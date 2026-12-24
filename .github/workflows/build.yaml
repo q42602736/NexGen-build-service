@@ -57,6 +57,11 @@ on:
         required: false
         type: string
         default: ''
+      macos_runner:
+        description: '可选覆盖 macOS/iOS runner（默认 github 使用 GitHub 官方托管机，设为 local-mac 时优先走本地 Mac 自托管 Runner）'
+        required: false
+        type: string
+        default: 'github'
 
 run-name: build-${{ github.event.inputs.request_id || github.run_id }}-${{ github.event.inputs.core || 'mihomo' }}-${{ github.event.inputs.profile }}-${{ github.event.inputs.tag }}
 
@@ -84,6 +89,8 @@ jobs:
       upload_url: ${{ steps.release.outputs.upload_url }}
       release_tag: ${{ steps.release.outputs.release_tag }}
       app_name: ${{ steps.release.outputs.app_name }}
+      build_matrix: ${{ steps.matrix.outputs.matrix }}
+      has_build_jobs: ${{ steps.matrix.outputs.has_build_jobs }}
     steps:
       - name: Validate Source Token
         env:
@@ -192,59 +199,53 @@ jobs:
           echo "app_name=$APP_NAME" >> $GITHUB_OUTPUT
           echo "Draft release ready: https://github.com/${{ github.repository }}/releases"
 
+      - name: Resolve Build Matrix
+        id: matrix
+        shell: bash
+        run: |
+          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const selectedRaw = String(`${{ github.event.inputs.platforms }}` || "all").trim();
+          const core = String(`${{ github.event.inputs.core }}` || "mihomo").trim().toLowerCase();
+          const requestedMacosRunner = String(`${{ github.event.inputs.macos_runner }}` || "github").trim();
+          const useLocalMac = requestedMacosRunner === "local-mac";
+          const localMacOs = ["self-hosted", "macOS", "ARM64", "local-mac"];
+
+          const catalog = [
+            { platform: "windows", build_platform: "windows", os: "Windows-2022", arch: "amd64", include_in_all: true, is_self_hosted: false },
+            { platform: "windows", build_platform: "windows", os: "windows-11-arm", arch: "arm64", include_in_all: true, is_self_hosted: false },
+            { platform: "android", build_platform: "android", build_flavor: "mobile", os: "ubuntu-latest", include_in_all: true, is_self_hosted: false },
+            { platform: "android-tv", build_platform: "android", build_flavor: "tv", build_target: "lib/main_tv.dart", os: "ubuntu-latest", include_in_all: true, is_self_hosted: false },
+            { platform: "macos", build_platform: "macos", os: useLocalMac ? localMacOs : "macos-latest", arch: "arm64", include_in_all: true, is_self_hosted: useLocalMac },
+            { platform: "macos", build_platform: "macos", os: useLocalMac ? localMacOs : "macos-15-intel", arch: "amd64", include_in_all: true, is_self_hosted: useLocalMac },
+            { platform: "ios", build_platform: "ios", os: useLocalMac ? localMacOs : "macos-latest", arch: "arm64", include_in_all: false, is_self_hosted: useLocalMac },
+          ];
+
+          const selectedCsv = `,${selectedRaw},`;
+          const include = catalog.filter((item) => {
+            if (core === "xray" && item.platform === "android-tv") return false;
+            if (selectedRaw === "all" && item.include_in_all) return true;
+            if (selectedCsv.includes(`,${item.platform},`)) return true;
+            if (item.platform === "windows" && item.arch && selectedCsv.includes(`,windows-${item.arch},`)) return true;
+            if (item.platform === "macos" && item.arch && selectedCsv.includes(`,macos-${item.arch},`)) return true;
+            return false;
+          });
+
+          console.log(`has_build_jobs=${include.length > 0 ? "true" : "false"}`);
+          console.log(`matrix=${JSON.stringify({ include })}`);
+          NODE
+
   build:
     permissions:
       contents: write
     needs: prepare-release
+    if: ${{ needs.prepare-release.outputs.has_build_jobs == 'true' }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: windows
-            build_platform: windows
-            os: Windows-2022
-            arch: amd64
-            include_in_all: true
-          - platform: windows
-            build_platform: windows
-            os: windows-11-arm
-            arch: arm64
-            include_in_all: true
-          - platform: android
-            build_platform: android
-            build_flavor: mobile
-            os: ubuntu-latest
-            # 显式固定 mobile flavor，避免 all 把 tv 产物一起打出来
-            include_in_all: true
-          - platform: android-tv
-            build_platform: android
-            build_flavor: tv
-            build_target: lib/main_tv.dart
-            os: ubuntu-latest
-            include_in_all: true
-          - platform: macos
-            build_platform: macos
-            os: macos-latest
-            arch: arm64
-            include_in_all: true
-          - platform: macos
-            build_platform: macos
-            os: macos-15-intel
-            arch: amd64
-            include_in_all: true
-          - platform: ios
-            build_platform: ios
-            os: macos-latest
-            # iOS 内核只编译 arm64；一次构建产出 unsigned（巨魔）和 signable（普通待签名）两份 IPA
-            arch: arm64
-            # 不并入 all：iOS 需使用巨魔或签名软件安装，且需要 macOS runner；
-            # 一旦 iOS 任务失败，merge-artifacts 会因为 build.result != success 整体跳过，
-            # 反而拖垮所有平台的合集包，所以必须显式勾选才构建。
-            include_in_all: false
+      matrix: ${{ fromJson(needs.prepare-release.outputs.build_matrix) }}
 
     steps:
       - name: Check if platform should run
@@ -1083,17 +1084,29 @@ jobs:
         run: |
           echo "Preparing macOS build environment..."
 
-          # 安装 flutter_distributor
-          dart pub global activate flutter_distributor
-          echo "✓ flutter_distributor installed"
+          PUB_CACHE_BIN="${PUB_CACHE:-$HOME/.pub-cache}/bin"
+          export PATH="$PUB_CACHE_BIN:$PATH"
+          echo "$PUB_CACHE_BIN" >> "$GITHUB_PATH"
 
-          # 安装 appdmg (用于生成 DMG)
-          npm install -g appdmg
-          echo "✓ appdmg installed"
+          # 安装 flutter_distributor（本地自托管机若已安装则复用）
+          if command -v flutter_distributor >/dev/null 2>&1; then
+            echo "✓ flutter_distributor 已预装：$(command -v flutter_distributor)"
+          else
+            dart pub global activate flutter_distributor
+            echo "✓ flutter_distributor installed"
+          fi
 
-          # 运行 pod install
+          # 安装 appdmg (用于生成 DMG，本地自托管机已预装则跳过避免污染全局 npm)
+          if command -v appdmg >/dev/null 2>&1; then
+            echo "✓ appdmg 已预装：$(command -v appdmg)"
+          else
+            npm install -g appdmg
+            echo "✓ appdmg installed"
+          fi
+
+          # 运行 pod install（优先利用本地 specs 缓存，失败再执行 --repo-update）
           cd source/macos
-          pod install --repo-update
+          pod install || pod install --repo-update
           echo "✓ CocoaPods dependencies installed"
 
       - name: Prepare Linux Build Environment
@@ -2212,7 +2225,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     needs: [ prepare-release, build, build-linux, build-router ]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') && (needs.build-router.result == 'success' || needs.build-router.result == 'skipped') }}
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') && (needs.build-router.result == 'success' || needs.build-router.result == 'skipped') }}
     steps:
       - name: Download release assets
         env:
