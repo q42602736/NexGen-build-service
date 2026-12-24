@@ -451,7 +451,22 @@ jobs:
             source/core/android-bridge/go.sum
 
       - name: Setup Rust
+        if: matrix.is_self_hosted != true
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust (Self-Hosted Local Cache)
+        if: matrix.is_self_hosted == true
+        shell: bash
+        run: |
+          if [ -d "$HOME/.cargo/bin" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          if ! command -v rustc >/dev/null 2>&1 || ! command -v cargo >/dev/null 2>&1; then
+            echo "::error::本机自托管 Runner 未找到 rustc/cargo，请先安装 rustup。"
+            exit 1
+          fi
+          echo "复用本机 Rust 工具链（免联网更新）：$(rustc --version)"
 
       - name: Install Windows Rust Target
         if: matrix.family == 'windows'
@@ -467,15 +482,25 @@ jobs:
         if: matrix.family == 'macos'
         shell: bash
         run: |
+          installed_targets="$(rustup target list --installed 2>/dev/null || true)"
+          ensure_target() {
+            local t="$1"
+            if printf '%s\n' "$installed_targets" | grep -qx "$t"; then
+              echo "Rust 目标已安装：$t"
+            else
+              retry rustup target add "$t"
+            fi
+          }
           case "${{ matrix.platform }}" in
             macos)
-              retry rustup target add aarch64-apple-darwin x86_64-apple-darwin
+              ensure_target aarch64-apple-darwin
+              ensure_target x86_64-apple-darwin
               ;;
             macos-arm64)
-              retry rustup target add aarch64-apple-darwin
+              ensure_target aarch64-apple-darwin
               ;;
             *)
-              retry rustup target add x86_64-apple-darwin
+              ensure_target x86_64-apple-darwin
               ;;
           esac
 
@@ -610,7 +635,9 @@ jobs:
           }
 
           warm_go_module source/core/mihomo
-          warm_go_module source/core/android-bridge
+          if [ "${{ matrix.family }}" = "android" ]; then
+            warm_go_module source/core/android-bridge
+          fi
 
       - name: Apply Profile Config
         shell: bash
@@ -664,10 +691,27 @@ jobs:
         shell: bash
         run: |
           if [ -f source/src-tauri/Cargo.lock ]; then
-            (cd source/src-tauri && retry cargo fetch)
+            if [ "${{ matrix.is_self_hosted }}" = "true" ]; then
+              (cd source/src-tauri && (cargo fetch --offline 2>/dev/null || retry cargo fetch))
+            else
+              (cd source/src-tauri && retry cargo fetch)
+            fi
           else
             echo "跳过 Rust crate 预热，未找到 source/src-tauri/Cargo.lock"
           fi
+
+      - name: Mount Self-Hosted Rust Target Cache
+        if: matrix.family == 'macos' && matrix.is_self_hosted == true
+        shell: bash
+        run: |
+          cache_target="$HOME/actions-runner-nexgen/_cache/react-rust-target"
+          mkdir -p "$cache_target"
+          # 每次构建前清空所有旧 bundle 与站点二进制，仅保留第三方依赖编译结果（防串站且极速增量）
+          rm -rf "$cache_target"/*/release/bundle "$cache_target"/release/bundle "$cache_target"/macos-pkg-root-* || true
+          find "$cache_target" -maxdepth 3 -type f -path "*/release/*" ! -name "*.*" -delete 2>/dev/null || true
+          rm -rf source/src-tauri/target
+          ln -s "$cache_target" source/src-tauri/target
+          echo "已挂载本机固定 Rust 增量编译缓存：$cache_target"
 
       - name: Install Image Tools
         shell: bash
@@ -770,10 +814,21 @@ jobs:
           GOMAXPROCS: '2'
           GOFLAGS: '-p=1'
         run: |
-          # appdmg 的 package.json 里声明了 os: darwin，放进 devDependencies 会让
-          # ubuntu runner 的 npm ci 直接 EBADPLATFORM 失败，因此改为在 macOS runner 上按需安装。
-          if command -v appdmg >/dev/null 2>&1; then
-            echo "appdmg 已预装：$(command -v appdmg)"
+          # appdmg 依赖原生模块 macos-alias，必须与当前 Node.js 主版本 ABI 匹配。
+          # 自托管 Runner 上按 Node ABI 缓存隔离安装（不碰本机全局 npm），GitHub 托管机按需全局安装。
+          if [ "${{ matrix.is_self_hosted }}" = "true" ]; then
+            node_abi="$(node -p 'process.versions.modules')"
+            appdmg_prefix="$HOME/actions-runner-nexgen/_cache/appdmg-abi-${node_abi}"
+            appdmg_bin="$appdmg_prefix/node_modules/.bin/appdmg"
+            if [ -x "$appdmg_bin" ] && "$appdmg_bin" --version >/dev/null 2>&1; then
+              echo "复用本机隔离 appdmg（Node ABI ${node_abi}）：$appdmg_bin"
+            else
+              rm -rf "$appdmg_prefix"
+              mkdir -p "$appdmg_prefix"
+              retry npm install --prefix "$appdmg_prefix" --no-save --package-lock=false appdmg@0.6.6
+              echo "已为 Node ABI ${node_abi} 安装隔离 appdmg：$appdmg_bin"
+            fi
+            export PATH="$appdmg_prefix/node_modules/.bin:$PATH"
           else
             retry npm install -g appdmg@0.6.6
             export PATH="$(npm prefix -g)/bin:$PATH"
@@ -1526,16 +1581,25 @@ jobs:
         if: always() && matrix.is_self_hosted == true
         shell: bash
         run: |
+          # 只删成品、bundle、核心与站点临时文件，保留固定一份的 _cache/react-rust-target 依赖编译缓存
           rm -rf \
             source/dist \
-            source/src-tauri/target \
             source/core/desktop-bin \
             source/release \
             profile.yaml || true
+          if [ -L source/src-tauri/target ]; then
+            rm -f source/src-tauri/target
+          else
+            rm -rf source/src-tauri/target || true
+          fi
+          cache_target="$HOME/actions-runner-nexgen/_cache/react-rust-target"
+          if [ -d "$cache_target" ]; then
+            rm -rf "$cache_target"/*/release/bundle "$cache_target"/release/bundle "$cache_target"/macos-pkg-root-* || true
+          fi
           if [ -d "$HOME/actions-runner-nexgen/_diag" ]; then
             find "$HOME/actions-runner-nexgen/_diag" -type f -mtime +7 -delete 2>/dev/null || true
           fi
-          echo "已清理本机自托管 Runner 的临时产物、编译中间目录与 7 天前诊断日志"
+          echo "已清理本机临时成品与 bundle（保留单份 Rust/appdmg 加速缓存）"
 
   # 从 Draft Release 汇总所有平台产物并回传合集包
   merge-artifacts:

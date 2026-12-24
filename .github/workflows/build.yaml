@@ -1096,9 +1096,21 @@ jobs:
             echo "✓ flutter_distributor installed"
           fi
 
-          # 安装 appdmg (用于生成 DMG，本地自托管机已预装则跳过避免污染全局 npm)
-          if command -v appdmg >/dev/null 2>&1; then
-            echo "✓ appdmg 已预装：$(command -v appdmg)"
+          # 安装 appdmg (用于生成 DMG；自托管机按当前 Node ABI 隔离缓存避免原生模块版本冲突)
+          if [ "${{ matrix.is_self_hosted }}" = "true" ]; then
+            node_abi="$(node -p 'process.versions.modules')"
+            appdmg_prefix="$HOME/actions-runner-nexgen/_cache/appdmg-abi-${node_abi}"
+            appdmg_bin="$appdmg_prefix/node_modules/.bin/appdmg"
+            if [ -x "$appdmg_bin" ] && "$appdmg_bin" --version >/dev/null 2>&1; then
+              echo "✓ 复用本机隔离 appdmg（Node ABI ${node_abi}）：$appdmg_bin"
+            else
+              rm -rf "$appdmg_prefix"
+              mkdir -p "$appdmg_prefix"
+              npm install --prefix "$appdmg_prefix" --no-save --package-lock=false appdmg@0.6.6
+              echo "✓ 已为 Node ABI ${node_abi} 安装隔离 appdmg：$appdmg_bin"
+            fi
+            export PATH="$appdmg_prefix/node_modules/.bin:$PATH"
+            echo "$appdmg_prefix/node_modules/.bin" >> "$GITHUB_PATH"
           else
             npm install -g appdmg
             echo "✓ appdmg installed"
