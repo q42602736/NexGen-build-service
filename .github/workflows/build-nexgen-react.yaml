@@ -1628,6 +1628,395 @@ jobs:
           fi
           echo "已清理本机临时成品与 bundle（保留单份 Rust/appdmg 加速缓存）"
 
+  # 当 GitHub 官方 macOS 托管机排不到资源或失败时，实时探活本机隔离 Runner，在线则自动无缝兜底补打
+  check-macos-fallback:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    needs: [prepare-release, resolve-build-matrix, build]
+    if: ${{ !cancelled() && needs.build.result != 'success' }}
+    outputs:
+      should_fallback: ${{ steps.decide.outputs.should_fallback }}
+      other_platforms_ok: ${{ steps.decide.outputs.other_platforms_ok }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    steps:
+      - name: Evaluate macOS Local Fallback
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIG_SERVER_URL: ${{ secrets.CONFIG_SERVER_URL }}
+          CONFIG_SERVER_EVENT_TOKEN: ${{ secrets.CONFIG_SERVER_EVENT_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          JOBS_JSON="$(curl -fsS -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+
+          LOCAL_AVAILABLE="false"
+          LOCAL_REASON="server_not_configured"
+          if [ -n "${CONFIG_SERVER_URL:-}" ] && [ -n "${CONFIG_SERVER_EVENT_TOKEN:-}" ]; then
+            CHECK_URL="${CONFIG_SERVER_URL%/}/api/internal/local-runner/available"
+            CHECK_RESP="$(curl -fsS --max-time 12 --retry 2 -H "X-Build-Event-Token: ${CONFIG_SERVER_EVENT_TOKEN}" "$CHECK_URL" 2>/dev/null || true)"
+            if [ -n "$CHECK_RESP" ]; then
+              LOCAL_AVAILABLE="$(printf '%s' "$CHECK_RESP" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d && d.available === true ? "true" : "false");' 2>/dev/null || echo "false")"
+              LOCAL_REASON="$(printf '%s' "$CHECK_RESP" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(String((d && d.reason) || ""));' 2>/dev/null || echo "")"
+            else
+              LOCAL_REASON="server_unreachable"
+            fi
+          fi
+          echo "本地 macOS Runner 实时可用性：available=${LOCAL_AVAILABLE} reason=${LOCAL_REASON}"
+
+          JOBS_JSON="$JOBS_JSON" LOCAL_AVAILABLE="$LOCAL_AVAILABLE" node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const data = JSON.parse(process.env.JOBS_JSON || "{}");
+          const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+          const localAvailable = process.env.LOCAL_AVAILABLE === "true";
+
+          let otherPlatformsOk = true;
+          const failedMacos = new Set();
+
+          for (const job of jobs) {
+            const name = String(job.name || "");
+            const lower = name.toLowerCase();
+            if (!lower.startsWith("build (")) continue;
+            if (job.conclusion === "success" || job.conclusion === "skipped") continue;
+
+            const labels = Array.isArray(job.labels) ? job.labels.map((x) => String(x).toLowerCase()) : [];
+            const alreadyLocal = labels.includes("self-hosted") || labels.includes("local-mac");
+            const isMacos = lower.includes("macos");
+
+            if (!isMacos) {
+              otherPlatformsOk = false;
+              continue;
+            }
+            if (alreadyLocal) {
+              // 本来就在本机跑失败的，不重复陷入兜底死循环
+              otherPlatformsOk = false;
+              continue;
+            }
+
+            if (lower.includes("macos-amd64")) {
+              failedMacos.add("macos-amd64");
+            } else if (lower.includes("macos-arm64")) {
+              failedMacos.add("macos-arm64");
+            } else {
+              failedMacos.add("macos-arm64");
+              failedMacos.add("macos-amd64");
+            }
+          }
+
+          const include = [];
+          if (localAvailable && failedMacos.size > 0) {
+            if (failedMacos.has("macos-arm64") && failedMacos.has("macos-amd64")) {
+              include.push({ platform: "macos", os: ["self-hosted", "local-mac"], family: "macos", arch: "arm64+amd64", is_self_hosted: true });
+            } else if (failedMacos.has("macos-arm64")) {
+              include.push({ platform: "macos-arm64", os: ["self-hosted", "local-mac"], family: "macos", arch: "arm64", is_self_hosted: true });
+            } else if (failedMacos.has("macos-amd64")) {
+              include.push({ platform: "macos-amd64", os: ["self-hosted", "local-mac"], family: "macos", arch: "amd64", is_self_hosted: true });
+            }
+          }
+
+          console.error(`待兜底 macOS 平台：${Array.from(failedMacos).join(",") || "无"}，其他平台全部成功：${otherPlatformsOk}，是否触发本机兜底：${include.length > 0}`);
+          console.log(`should_fallback=${include.length > 0 ? "true" : "false"}`);
+          console.log(`other_platforms_ok=${otherPlatformsOk ? "true" : "false"}`);
+          console.log(`matrix=${JSON.stringify({ include })}`);
+          NODE
+
+  build-macos-fallback:
+    permissions:
+      contents: write
+    needs: [prepare-release, check-macos-fallback]
+    if: ${{ !cancelled() && needs.check-macos-fallback.outputs.should_fallback == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.check-macos-fallback.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Configure Network Retries
+        run: |
+          cat > "$RUNNER_TEMP/ci-retry-env.sh" <<'EOF'
+          retry() {
+            local max_attempts="${CI_RETRY_ATTEMPTS:-5}"
+            local delay_seconds="${CI_RETRY_DELAY_SECONDS:-5}"
+            local attempt=1
+            local exit_code=0
+            local label="${RETRY_LABEL:-${1##*/}}"
+            while true; do
+              "$@" && return 0
+              exit_code=$?
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "::error::${label} 失败，已重试 ${max_attempts} 次。"
+                return "$exit_code"
+              fi
+              echo "::warning::${label} 失败，准备重试 ${attempt}/${max_attempts}。"
+              sleep $((delay_seconds * attempt))
+              attempt=$((attempt + 1))
+            done
+          }
+          EOF
+          echo "BASH_ENV=$RUNNER_TEMP/ci-retry-env.sh" >> "$GITHUB_ENV"
+
+      - name: Checkout Build Scripts
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: build-server
+
+      - name: Checkout NexGen Source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: ${{ env.NEXGEN_SOURCE_REPO }}
+          ref: ${{ github.event.inputs.branch || 'xiaov2board/Xboard' }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          submodules: recursive
+          path: source
+
+      - name: Setup Node (Self-Hosted)
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Go (Self-Hosted)
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Setup Rust (Self-Hosted Local Cache)
+        run: |
+          if [ -d "$HOME/.cargo/bin" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          if ! command -v rustc >/dev/null 2>&1 || ! command -v cargo >/dev/null 2>&1; then
+            echo "::error::本机自托管 Runner 未找到 rustc/cargo。"
+            exit 1
+          fi
+          echo "本机兜底复用 Rust：$(rustc --version)"
+          installed_targets="$(rustup target list --installed 2>/dev/null || true)"
+          ensure_target() {
+            local t="$1"
+            if ! printf '%s\n' "$installed_targets" | grep -qx "$t"; then
+              retry rustup target add "$t"
+            fi
+          }
+          case "${{ matrix.platform }}" in
+            macos)
+              ensure_target aarch64-apple-darwin
+              ensure_target x86_64-apple-darwin
+              ;;
+            macos-arm64) ensure_target aarch64-apple-darwin ;;
+            *) ensure_target x86_64-apple-darwin ;;
+          esac
+
+      - name: Install Dependencies
+        working-directory: source
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: retry npm ci
+
+      - name: Warm Go Module Cache
+        run: |
+          if [ -f source/core/mihomo/go.mod ]; then
+            (cd source/core/mihomo && retry go mod download)
+          fi
+
+      - name: Apply Profile Config
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          PROFILE_NAME: ${{ github.event.inputs.profile }}
+          PROFILE_BRANCH: ${{ github.event.inputs.profile_branch }}
+        run: |
+          PROFILE_PATH="profiles/$PROFILE_NAME.yaml"
+          ENCODED_PROFILE_PATH=$(node -e "console.log(process.argv[1].split('/').map(encodeURIComponent).join('/'))" "$PROFILE_PATH")
+          API_RESPONSE=$(curl -s -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${PROFILE_REPO}/contents/${ENCODED_PROFILE_PATH}?ref=${PROFILE_BRANCH}")
+          if ! echo "$API_RESPONSE" | grep -q '"content"'; then
+            echo "::error::读取配置档案失败：$PROFILE_PATH"
+            exit 1
+          fi
+          printf '%s' "$API_RESPONSE" | node -e "
+            const fs = require('fs');
+            const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+            process.stdout.write(Buffer.from(String(data.content || '').replace(/\\n/g, ''), 'base64').toString());
+          " > profile.yaml
+          node build-server/.github/scripts/nexgen-profile-to-config.mjs profile.yaml source/nexgen.config.yaml source/nexgen.config.yaml
+
+      - name: Apply App Version
+        run: node build-server/.github/scripts/apply-nexgen-version.mjs source "${{ github.event.inputs.tag }}"
+
+      - name: Mount Self-Hosted Rust Target Cache
+        run: |
+          if [ -f source/src-tauri/Cargo.lock ]; then
+            (cd source/src-tauri && (cargo fetch --offline 2>/dev/null || retry cargo fetch))
+          fi
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          cache_target="$runner_home/_cache/react-rust-target"
+          mkdir -p "$cache_target"
+          rm -rf "$cache_target"/*/release/bundle "$cache_target"/release/bundle "$cache_target"/macos-pkg-root-* || true
+          find "$cache_target" -maxdepth 3 -type f -path "*/release/*" ! -name "*.*" -delete 2>/dev/null || true
+          rm -rf source/src-tauri/target
+          ln -s "$cache_target" source/src-tauri/target
+          echo "已挂载本机固定 Rust 增量编译缓存：$cache_target"
+
+      - name: Apply App Icon
+        run: node build-server/.github/scripts/apply-nexgen-icon.mjs source
+
+      - name: Build macOS Package (Local Fallback)
+        working-directory: source
+        env:
+          GOMAXPROCS: '2'
+          GOFLAGS: '-p=1'
+        run: |
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          node_abi="$(node -p 'process.versions.modules')"
+          appdmg_prefix="$runner_home/_cache/appdmg-abi-${node_abi}"
+          appdmg_bin="$appdmg_prefix/node_modules/.bin/appdmg"
+          if [ -x "$appdmg_bin" ] && "$appdmg_bin" --version >/dev/null 2>&1; then
+            echo "复用本机隔离 appdmg（Node ABI ${node_abi}）：$appdmg_bin"
+          else
+            rm -rf "$appdmg_prefix"
+            mkdir -p "$appdmg_prefix"
+            retry npm install --prefix "$appdmg_prefix" --no-save --package-lock=false appdmg@0.6.6
+          fi
+          export PATH="$appdmg_prefix/node_modules/.bin:$PATH"
+          rm -rf dist/*.dmg dist/*.pkg
+
+          case "${{ matrix.platform }}" in
+            macos)
+              npm run package:macos -- --targets arm64,amd64 --bundles app
+              expected_arches=("arm64" "amd64")
+              ;;
+            macos-arm64)
+              npm run desktop:core -- --target aarch64-apple-darwin
+              npm run package:macos -- --targets arm64 --bundles app
+              expected_arches=("arm64")
+              ;;
+            *)
+              npm run desktop:core -- --target x86_64-apple-darwin
+              npm run package:macos -- --targets amd64 --bundles app
+              expected_arches=("amd64")
+              ;;
+          esac
+
+          for expected_arch in "${expected_arches[@]}"; do
+            arch_dmg_count="$(find dist -maxdepth 1 -type f -name "*-macos-${expected_arch}.dmg" | wc -l | tr -d ' ')"
+            arch_pkg_count="$(find dist -maxdepth 1 -type f -name "*-macos-${expected_arch}.pkg" | wc -l | tr -d ' ')"
+            if [ "$arch_dmg_count" = "0" ] || [ "$arch_pkg_count" = "0" ]; then
+              echo "::error::本机兜底 macOS ${expected_arch} 安装包缺失（dmg=${arch_dmg_count}, pkg=${arch_pkg_count}）。"
+              exit 1
+            fi
+          done
+          ls -lh dist/
+
+      - name: Upload Fallback macOS Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+          UPLOAD_URL: ${{ needs.prepare-release.outputs.upload_url }}
+          SAFE_APP_NAME: ${{ needs.prepare-release.outputs.safe_app_name }}
+          VERSION: ${{ github.event.inputs.tag }}
+        run: |
+          for file in source/dist/*.pkg source/dist/*.dmg; do
+            [ -f "$file" ] || continue
+            base="$(basename "$file")"
+            case "$base" in
+              *macos-amd64*.pkg) suffix="macos-amd64.pkg" ;;
+              *macos-arm64*.pkg) suffix="macos-arm64.pkg" ;;
+              *macos-amd64*.dmg) suffix="macos-amd64.dmg" ;;
+              *macos-arm64*.dmg) suffix="macos-arm64.dmg" ;;
+              *) continue ;;
+            esac
+            normalized="source/dist/${SAFE_APP_NAME}-${VERSION}-${suffix}"
+            if [ "$file" != "$normalized" ]; then
+              node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$file" "$normalized"
+            fi
+          done
+
+          ASSETS_RESPONSE=$(curl -sS --fail -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets")
+
+          upload_stage_dir="$(mktemp -d)"
+          trap 'rm -rf "$upload_stage_dir"' EXIT
+          upload_index=0
+          for file in source/dist/*.pkg source/dist/*.dmg; do
+            [ -f "$file" ] || continue
+            base="$(basename "$file")"
+            asset_name="$(echo "$base" | tr ' ' '-')"
+            content_type="application/octet-stream"
+            case "$asset_name" in
+              *.dmg) content_type="application/x-apple-diskimage" ;;
+            esac
+
+            printf '%s' "$ASSETS_RESPONSE" | node -e "
+              const fs = require('fs');
+              const assetName = process.argv[1];
+              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+              for (const item of Array.isArray(data) ? data : []) {
+                if (item && item.id && item.name === assetName) process.stdout.write(String(item.id) + '\n');
+              }
+            " "$asset_name" | while IFS= read -r existing_id; do
+              [ -n "$existing_id" ] || continue
+              curl -sS --fail -X DELETE -H "Authorization: token $GH_TOKEN" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/${existing_id}" > /dev/null
+            done
+
+            encoded_name="$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$asset_name")"
+            upload_source="$file"
+            if printf '%s' "$file" | LC_ALL=C grep -q '[^ -~]'; then
+              upload_index=$((upload_index + 1))
+              extension="${base##*.}"
+              staged_source="$upload_stage_dir/asset-$(printf '%03d' "$upload_index").$extension"
+              node -e 'require("fs").copyFileSync(process.argv[1], process.argv[2])' "$file" "$staged_source"
+              upload_source="$staged_source"
+            fi
+            echo "Uploading fallback macOS asset: $asset_name"
+            upload_response=$(curl -sS --fail --http1.1 --retry 5 --retry-delay 2 --retry-all-errors -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Content-Type: $content_type" \
+              -H "Expect:" \
+              --upload-file "$upload_source" \
+              "${UPLOAD_URL}?name=${encoded_name}")
+            uploaded_state=$(printf '%s' "$upload_response" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(String((d&&d.state)||''));")
+            if [ "$uploaded_state" != "uploaded" ]; then
+              echo "::error::本机兜底上传校验失败：$asset_name"
+              exit 1
+            fi
+          done
+
+      - name: Clean Self-Hosted Build Artifacts
+        if: always()
+        run: |
+          rm -rf source/dist source/core/desktop-bin source/release profile.yaml || true
+          if [ -L source/src-tauri/target ]; then
+            rm -f source/src-tauri/target
+          else
+            rm -rf source/src-tauri/target || true
+          fi
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          cache_target="$runner_home/_cache/react-rust-target"
+          if [ -d "$cache_target" ]; then
+            rm -rf "$cache_target"/*/release/bundle "$cache_target"/release/bundle "$cache_target"/macos-pkg-root-* || true
+          fi
+          if [ -d "$runner_home/_diag" ]; then
+            find "$runner_home/_diag" -type f -mtime +7 -delete 2>/dev/null || true
+          fi
+
   # 从 Draft Release 汇总所有平台产物并回传合集包
   merge-artifacts:
     permissions:
@@ -1636,8 +2025,8 @@ jobs:
     defaults:
       run:
         shell: bash
-    needs: [prepare-release, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: [prepare-release, build, check-macos-fallback, build-macos-fallback]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (needs.check-macos-fallback.outputs.other_platforms_ok == 'true' && needs.build-macos-fallback.result == 'success')) }}
     steps:
       - name: Configure Network Retries
         shell: bash

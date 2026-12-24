@@ -2286,13 +2286,309 @@ jobs:
             fi
           done
 
+  # 当 GitHub 官方 macOS/iOS 托管机排不到资源或失败时，实时探活本机隔离 Runner，在线则自动无缝兜底补打
+  check-macos-fallback:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    needs: [ prepare-release, build ]
+    if: ${{ !cancelled() && needs.build.result != 'success' && needs.build.result != 'skipped' }}
+    outputs:
+      should_fallback: ${{ steps.decide.outputs.should_fallback }}
+      other_platforms_ok: ${{ steps.decide.outputs.other_platforms_ok }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    steps:
+      - name: Evaluate Flutter Apple Local Fallback
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIG_SERVER_URL: ${{ secrets.CONFIG_SERVER_URL }}
+          CONFIG_SERVER_EVENT_TOKEN: ${{ secrets.CONFIG_SERVER_EVENT_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          JOBS_JSON="$(curl -fsS -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+
+          LOCAL_AVAILABLE="false"
+          LOCAL_REASON="server_not_configured"
+          if [ -n "${CONFIG_SERVER_URL:-}" ] && [ -n "${CONFIG_SERVER_EVENT_TOKEN:-}" ]; then
+            CHECK_URL="${CONFIG_SERVER_URL%/}/api/internal/local-runner/available"
+            CHECK_RESP="$(curl -fsS --max-time 12 --retry 2 -H "X-Build-Event-Token: ${CONFIG_SERVER_EVENT_TOKEN}" "$CHECK_URL" 2>/dev/null || true)"
+            if [ -n "$CHECK_RESP" ]; then
+              LOCAL_AVAILABLE="$(printf '%s' "$CHECK_RESP" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d && d.available === true ? "true" : "false");' 2>/dev/null || echo "false")"
+              LOCAL_REASON="$(printf '%s' "$CHECK_RESP" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(String((d && d.reason) || ""));' 2>/dev/null || echo "")"
+            else
+              LOCAL_REASON="server_unreachable"
+            fi
+          fi
+          echo "本地 macOS Runner 实时可用性：available=${LOCAL_AVAILABLE} reason=${LOCAL_REASON}"
+
+          JOBS_JSON="$JOBS_JSON" LOCAL_AVAILABLE="$LOCAL_AVAILABLE" node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const data = JSON.parse(process.env.JOBS_JSON || "{}");
+          const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+          const localAvailable = process.env.LOCAL_AVAILABLE === "true";
+
+          let otherPlatformsOk = true;
+          const include = [];
+          const seen = new Set();
+
+          for (const job of jobs) {
+            const name = String(job.name || "");
+            const lower = name.toLowerCase();
+            if (!lower.startsWith("build (")) continue;
+            if (job.conclusion === "success" || job.conclusion === "skipped") continue;
+
+            const labels = Array.isArray(job.labels) ? job.labels.map((x) => String(x).toLowerCase()) : [];
+            const alreadyLocal = labels.includes("self-hosted") || labels.includes("local-mac");
+            const isMacos = lower.includes("macos");
+            const isIos = /\bios\b/.test(lower) || lower.includes("(ios,");
+
+            if (!isMacos && !isIos) {
+              otherPlatformsOk = false;
+              continue;
+            }
+            if (alreadyLocal) {
+              otherPlatformsOk = false;
+              continue;
+            }
+
+            if (isIos) {
+              if (!seen.has("ios")) {
+                seen.add("ios");
+                include.push({ platform: "ios", build_platform: "ios", os: ["self-hosted", "local-mac"], arch: "arm64", is_self_hosted: true });
+              }
+            } else if (lower.includes("amd64") || lower.includes("intel")) {
+              if (!seen.has("macos-amd64")) {
+                seen.add("macos-amd64");
+                include.push({ platform: "macos", build_platform: "macos", os: ["self-hosted", "local-mac"], arch: "amd64", is_self_hosted: true });
+              }
+            } else {
+              if (!seen.has("macos-arm64")) {
+                seen.add("macos-arm64");
+                include.push({ platform: "macos", build_platform: "macos", os: ["self-hosted", "local-mac"], arch: "arm64", is_self_hosted: true });
+              }
+            }
+          }
+
+          const finalInclude = localAvailable ? include : [];
+          console.error(`Flutter 待兜底 Apple 平台：${Array.from(seen).join(",") || "无"}，其他平台全部成功：${otherPlatformsOk}，是否触发本机兜底：${finalInclude.length > 0}`);
+          console.log(`should_fallback=${finalInclude.length > 0 ? "true" : "false"}`);
+          console.log(`other_platforms_ok=${otherPlatformsOk ? "true" : "false"}`);
+          console.log(`matrix=${JSON.stringify({ include: finalInclude })}`);
+          NODE
+
+  build-macos-fallback:
+    permissions:
+      contents: write
+    needs: [ prepare-release, check-macos-fallback ]
+    if: ${{ !cancelled() && needs.check-macos-fallback.outputs.should_fallback == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.check-macos-fallback.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: 配置私有仓库 HTTPS 读取
+        env:
+          SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          GIT_ACCESS_HEADER=$(node -e 'process.stdout.write(Buffer.from("x-access-token:" + process.env.SOURCE_TOKEN).toString("base64"))')
+          echo "::add-mask::$GIT_ACCESS_HEADER"
+          git config --global http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+      - name: Clone private repo
+        run: |
+          rm -rf source
+          CORE="${{ github.event.inputs.core || 'mihomo' }}"
+          SOURCE_REPO="${{ env.MIHOMO_SOURCE_REPO }}"
+          if [ "$CORE" = "xray" ]; then
+            SOURCE_REPO="${{ env.XRAY_SOURCE_REPO }}"
+          fi
+          git clone "https://github.com/${SOURCE_REPO}.git" source
+          cd source
+          REQUESTED_REF="${{ github.event.inputs.branch }}"
+          SOURCE_REF="${REQUESTED_REF:-${{ github.event.inputs.tag }}}"
+          git checkout "$SOURCE_REF"
+          git submodule update --init --recursive
+
+      - name: Apply profile config
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+        run: |
+          cd source
+          PROFILE_NAME="${{ github.event.inputs.profile }}"
+          PROFILE_BRANCH="${{ github.event.inputs.profile_branch }}"
+          PROFILE_PATH="profiles/$PROFILE_NAME.yaml"
+          ENCODED_PROFILE_PATH=$(node -e "console.log(process.argv[1].split('/').map(encodeURIComponent).join('/'))" "$PROFILE_PATH")
+          API_RESPONSE=$(curl -s -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ env.PROFILE_REPO }}/contents/${ENCODED_PROFILE_PATH}?ref=${PROFILE_BRANCH}")
+          if ! echo "$API_RESPONSE" | grep -q '"content"'; then
+            echo "::error::读取档案失败：$PROFILE_PATH"
+            exit 1
+          fi
+          printf '%s' "$API_RESPONSE" | node -e "
+            const fs = require('fs');
+            const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+            process.stdout.write(Buffer.from(String(data.content || '').replace(/\\n/g, ''), 'base64').toString());
+          " > assets/config/xboard.config.yaml
+
+      - name: Setup Go (Self-Hosted)
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Setup Flutter (macOS Self-Hosted)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version: "${{ env.FLUTTER_VERSION }}"
+          cache: false
+
+      - name: 关闭 macOS Swift Package Manager
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Get Flutter Dependency
+        run: |
+          cd source
+          flutter pub get
+
+      - name: 修补 flutter_inappwebview_macos 部署版本
+        if: matrix.build_platform == 'macos'
+        run: |
+          set -euo pipefail
+          cd source
+          for package_file in \
+            "macos/Flutter/ephemeral/.symlinks/plugins/flutter_inappwebview_macos/macos/flutter_inappwebview_macos/Package.swift" \
+            $(find "${PUB_CACHE:-$HOME/.pub-cache}" -type f -path '*flutter_inappwebview_macos-*/macos/flutter_inappwebview_macos/Package.swift' 2>/dev/null || true); do
+            [ -f "$package_file" ] || continue
+            perl -0pi -e 's/\.macOS\("10\.14"\)/.macOS("10.15")/g' "$package_file"
+          done
+
+      - name: Generate Code & XBoard Config
+        run: |
+          cd source
+          dart run scripts/generate_executable_names.dart
+          (cd lib/sdk/flutter_xboard_sdk && flutter pub get && dart run build_runner build)
+          dart run build_runner build
+          dart run tools/generate_config.dart
+
+      - name: Prepare macOS Build Environment
+        if: matrix.build_platform == 'macos'
+        run: |
+          PUB_CACHE_BIN="${PUB_CACHE:-$HOME/.pub-cache}/bin"
+          export PATH="$PUB_CACHE_BIN:$PATH"
+          echo "$PUB_CACHE_BIN" >> "$GITHUB_PATH"
+          if ! command -v flutter_distributor >/dev/null 2>&1; then
+            dart pub global activate flutter_distributor
+          fi
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          node_abi="$(node -p 'process.versions.modules')"
+          appdmg_prefix="$runner_home/_cache/appdmg-abi-${node_abi}"
+          appdmg_bin="$appdmg_prefix/node_modules/.bin/appdmg"
+          if [ ! -x "$appdmg_bin" ] || ! "$appdmg_bin" --version >/dev/null 2>&1; then
+            rm -rf "$appdmg_prefix"
+            mkdir -p "$appdmg_prefix"
+            npm install --prefix "$appdmg_prefix" --no-save --package-lock=false appdmg@0.6.6
+          fi
+          export PATH="$appdmg_prefix/node_modules/.bin:$PATH"
+          echo "$appdmg_prefix/node_modules/.bin" >> "$GITHUB_PATH"
+          cd source/macos
+          pod install || pod install --repo-update
+
+      - name: Build Apple Fallback Package
+        run: |
+          cd source
+          command=(dart setup.dart "${{ matrix.build_platform }}")
+          if [ -n "${{ matrix.arch || '' }}" ]; then
+            command+=(--arch "${{ matrix.arch }}")
+          fi
+          if [ "${IS_STABLE:-}" = "true" ]; then
+            command+=(--env stable)
+          fi
+          command+=(--version "${{ github.event.inputs.tag }}")
+          "${command[@]}"
+
+      - name: Upload Fallback Apple Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+          RELEASE_UPLOAD_URL: ${{ needs.prepare-release.outputs.upload_url }}
+        run: |
+          if [ ! -d "./source/dist" ] || [ "$(find ./source/dist -type f | wc -l | tr -d ' ')" = "0" ]; then
+            echo "::error::本机兜底未产出任何安装包"
+            exit 1
+          fi
+          ASSETS_RESPONSE=$(curl -sS --fail -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets")
+          cd ./source/dist
+          find . -type f | sort | while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            ASSET_NAME=$(basename "$file")
+            EXISTING_ASSET_ID=$(printf '%s' "$ASSETS_RESPONSE" | node -e "
+              const fs = require('fs');
+              const assetName = process.argv[1];
+              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+              const asset = (Array.isArray(data) ? data : []).find(item => item && item.name === assetName);
+              process.stdout.write(asset ? String(asset.id) : '');
+            " "$ASSET_NAME")
+            if [ -n "$EXISTING_ASSET_ID" ]; then
+              curl -s -X DELETE -H "Authorization: token $GH_TOKEN" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/${EXISTING_ASSET_ID}" > /dev/null
+            fi
+            ENCODED_FILENAME=$(node -e "console.log(encodeURIComponent(process.argv[1]))" "$ASSET_NAME")
+            echo "Uploading fallback Apple asset: $ASSET_NAME"
+            UPLOAD_RESPONSE=$(curl -sS --fail --http1.1 --retry 5 --retry-delay 2 --retry-all-errors -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              -H "Expect:" \
+              "${RELEASE_UPLOAD_URL}?name=${ENCODED_FILENAME}" \
+              --upload-file "$file")
+            UPLOADED_STATE=$(printf '%s' "$UPLOAD_RESPONSE" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(String((d&&d.state)||''));")
+            if [ "$UPLOADED_STATE" != "uploaded" ]; then
+              echo "::error::本机兜底上传校验失败：$ASSET_NAME"
+              exit 1
+            fi
+          done
+
+      - name: Clean Self-Hosted Build Artifacts
+        if: always()
+        run: |
+          rm -rf source/dist source/build source/libclash source/macos/Pods source/ios/Pods source/build.log || true
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          if [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]; then
+            for dd in "$HOME/Library/Developer/Xcode/DerivedData"/*; do
+              [ -f "$dd/info.plist" ] || continue
+              if grep -qE "(actions-runner-nexgen|runner)/_work" "$dd/info.plist" 2>/dev/null; then
+                rm -rf "$dd" || true
+              fi
+            done
+          fi
+          if [ -d "$runner_home/_diag" ]; then
+            find "$runner_home/_diag" -type f -mtime +7 -delete 2>/dev/null || true
+          fi
+
   # 从 Draft Release 汇总所有平台产物并回传合集包
   merge-artifacts:
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    needs: [ prepare-release, build, build-linux, build-router ]
-    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') && (needs.build-router.result == 'success' || needs.build-router.result == 'skipped') }}
+    needs: [ prepare-release, build, check-macos-fallback, build-macos-fallback, build-linux, build-router ]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped' || (needs.check-macos-fallback.outputs.other_platforms_ok == 'true' && needs.build-macos-fallback.result == 'success')) && (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') && (needs.build-router.result == 'success' || needs.build-router.result == 'skipped') }}
     steps:
       - name: Download release assets
         env:
