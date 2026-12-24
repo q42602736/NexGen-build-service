@@ -719,7 +719,11 @@ jobs:
         if: matrix.family == 'macos' && matrix.is_self_hosted == true
         shell: bash
         run: |
-          cache_target="$HOME/actions-runner-nexgen/_cache/react-rust-target"
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          cache_target="$runner_home/_cache/react-rust-target"
           mkdir -p "$cache_target"
           # 每次构建前清空所有旧 bundle 与站点二进制，仅保留第三方依赖编译结果（防串站且极速增量）
           rm -rf "$cache_target"/*/release/bundle "$cache_target"/release/bundle "$cache_target"/macos-pkg-root-* || true
@@ -832,8 +836,12 @@ jobs:
           # appdmg 依赖原生模块 macos-alias，必须与当前 Node.js 主版本 ABI 匹配。
           # 自托管 Runner 上按 Node ABI 缓存隔离安装（不碰本机全局 npm），GitHub 托管机按需全局安装。
           if [ "${{ matrix.is_self_hosted }}" = "true" ]; then
+            runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+            if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+              runner_home="$HOME/actions-runner-nexgen"
+            fi
             node_abi="$(node -p 'process.versions.modules')"
-            appdmg_prefix="$HOME/actions-runner-nexgen/_cache/appdmg-abi-${node_abi}"
+            appdmg_prefix="$runner_home/_cache/appdmg-abi-${node_abi}"
             appdmg_bin="$appdmg_prefix/node_modules/.bin/appdmg"
             if [ -x "$appdmg_bin" ] && "$appdmg_bin" --version >/dev/null 2>&1; then
               echo "复用本机隔离 appdmg（Node ABI ${node_abi}）：$appdmg_bin"
@@ -1607,12 +1615,16 @@ jobs:
           else
             rm -rf source/src-tauri/target || true
           fi
-          cache_target="$HOME/actions-runner-nexgen/_cache/react-rust-target"
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          cache_target="$runner_home/_cache/react-rust-target"
           if [ -d "$cache_target" ]; then
             rm -rf "$cache_target"/*/release/bundle "$cache_target"/release/bundle "$cache_target"/macos-pkg-root-* || true
           fi
-          if [ -d "$HOME/actions-runner-nexgen/_diag" ]; then
-            find "$HOME/actions-runner-nexgen/_diag" -type f -mtime +7 -delete 2>/dev/null || true
+          if [ -d "$runner_home/_diag" ]; then
+            find "$runner_home/_diag" -type f -mtime +7 -delete 2>/dev/null || true
           fi
           echo "已清理本机临时成品与 bundle（保留单份 Rust/appdmg 加速缓存）"
 

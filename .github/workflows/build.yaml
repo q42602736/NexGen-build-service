@@ -1113,8 +1113,12 @@ jobs:
 
           # 安装 appdmg (用于生成 DMG；自托管机按当前 Node ABI 隔离缓存避免原生模块版本冲突)
           if [ "${{ matrix.is_self_hosted }}" = "true" ]; then
+            runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+            if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+              runner_home="$HOME/actions-runner-nexgen"
+            fi
             node_abi="$(node -p 'process.versions.modules')"
-            appdmg_prefix="$HOME/actions-runner-nexgen/_cache/appdmg-abi-${node_abi}"
+            appdmg_prefix="$runner_home/_cache/appdmg-abi-${node_abi}"
             appdmg_bin="$appdmg_prefix/node_modules/.bin/appdmg"
             if [ -x "$appdmg_bin" ] && "$appdmg_bin" --version >/dev/null 2>&1; then
               echo "✓ 复用本机隔离 appdmg（Node ABI ${node_abi}）：$appdmg_bin"
@@ -1590,17 +1594,21 @@ jobs:
             source/macos/Pods \
             source/ios/Pods \
             source/build.log || true
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
           # 仅清理属于本 Runner 工作目录的 Xcode DerivedData，不碰本机其他开发项目
           if [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]; then
             for dd in "$HOME/Library/Developer/Xcode/DerivedData"/*; do
               [ -f "$dd/info.plist" ] || continue
-              if grep -q "actions-runner-nexgen/_work" "$dd/info.plist" 2>/dev/null; then
+              if grep -qE "(actions-runner-nexgen|runner)/_work" "$dd/info.plist" 2>/dev/null; then
                 rm -rf "$dd" || true
               fi
             done
           fi
-          if [ -d "$HOME/actions-runner-nexgen/_diag" ]; then
-            find "$HOME/actions-runner-nexgen/_diag" -type f -mtime +7 -delete 2>/dev/null || true
+          if [ -d "$runner_home/_diag" ]; then
+            find "$runner_home/_diag" -type f -mtime +7 -delete 2>/dev/null || true
           fi
           echo "已清理本机自托管 Runner 的 Flutter 临时产物、DerivedData 与 7 天前诊断日志"
 
