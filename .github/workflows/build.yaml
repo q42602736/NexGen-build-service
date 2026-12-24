@@ -208,7 +208,7 @@ jobs:
           const core = String(`${{ github.event.inputs.core }}` || "mihomo").trim().toLowerCase();
           const requestedMacosRunner = String(`${{ github.event.inputs.macos_runner }}` || "github").trim();
           const useLocalMac = requestedMacosRunner === "local-mac";
-          const localMacOs = ["self-hosted", "macOS", "ARM64", "local-mac"];
+          const localMacOs = ["self-hosted", "local-mac"];
 
           const catalog = [
             { platform: "windows", build_platform: "windows", os: "Windows-2022", arch: "amd64", include_in_all: true, is_self_hosted: false },
@@ -728,11 +728,18 @@ jobs:
           Get-CimInstance Win32_Processor | Select-Object Name, Architecture, AddressWidth
 
       - name: Setup Go
-        if: steps.check.outputs.should_run == 'true'
+        if: steps.check.outputs.should_run == 'true' && matrix.is_self_hosted != true
         uses: actions/setup-go@v6
         with:
           go-version: "1.22"
           cache-dependency-path: source/core/go.sum
+
+      - name: Setup Go (Self-Hosted)
+        if: steps.check.outputs.should_run == 'true' && matrix.is_self_hosted == true
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.22"
+          cache: false
 
       - name: Setup Flutter (Windows x64)
         if: steps.check.outputs.should_run == 'true' && matrix.build_platform == 'windows' && matrix.arch == 'amd64'
@@ -777,12 +784,20 @@ jobs:
           cache: true
 
       - name: Setup Flutter (macOS)
-        if: steps.check.outputs.should_run == 'true' && (matrix.build_platform == 'macos' || matrix.build_platform == 'ios')
+        if: steps.check.outputs.should_run == 'true' && (matrix.build_platform == 'macos' || matrix.build_platform == 'ios') && matrix.is_self_hosted != true
         uses: subosito/flutter-action@v2
         with:
           channel: "stable"
           flutter-version: "${{ env.FLUTTER_VERSION }}"
           cache: true
+
+      - name: Setup Flutter (macOS Self-Hosted)
+        if: steps.check.outputs.should_run == 'true' && (matrix.build_platform == 'macos' || matrix.build_platform == 'ios') && matrix.is_self_hosted == true
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version: "${{ env.FLUTTER_VERSION }}"
+          cache: false
 
       - name: Setup Flutter (Linux amd64)
         if: steps.check.outputs.should_run == 'true' && matrix.build_platform == 'linux' && matrix.arch == 'amd64'
@@ -1760,11 +1775,18 @@ jobs:
           NODE
 
       - name: Setup Go
-        if: steps.check.outputs.should_run == 'true'
+        if: steps.check.outputs.should_run == 'true' && matrix.is_self_hosted != true
         uses: actions/setup-go@v6
         with:
           go-version: "1.22"
           cache-dependency-path: source/core/go.sum
+
+      - name: Setup Go (Self-Hosted)
+        if: steps.check.outputs.should_run == 'true' && matrix.is_self_hosted == true
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.22"
+          cache: false
 
       - name: Setup Flutter (Linux)
         if: steps.check.outputs.should_run == 'true'

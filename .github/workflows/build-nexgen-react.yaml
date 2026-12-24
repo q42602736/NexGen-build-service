@@ -289,7 +289,7 @@ jobs:
           const macosRunnerChoice = allowedMacosRunners.has(requestedMacosRunner) ? requestedMacosRunner : "macos-15";
           const macosIsSelfHosted = macosRunnerChoice === "local-mac";
           const macosRunner = macosIsSelfHosted
-            ? ["self-hosted", "macOS", "ARM64", "local-mac"]
+            ? ["self-hosted", "local-mac"]
             : macosRunnerChoice;
           const catalog = [
             { platform: "windows-amd64", os: "windows-2022", family: "windows", arch: "amd64", is_self_hosted: false },
@@ -408,11 +408,18 @@ jobs:
           path: source
 
       - name: Setup Node
+        if: matrix.is_self_hosted != true
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: source/package-lock.json
+
+      - name: Setup Node (Self-Hosted)
+        if: matrix.is_self_hosted == true
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: 识别 Windows 界面宿主
         if: matrix.family == 'windows'
@@ -443,12 +450,20 @@ jobs:
             ${{ runner.os }}-nexgen-electron-downloads-${{ matrix.arch }}-
 
       - name: Setup Go
+        if: matrix.is_self_hosted != true
         uses: actions/setup-go@v6
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: |
             source/core/mihomo/go.sum
             source/core/android-bridge/go.sum
+
+      - name: Setup Go (Self-Hosted)
+        if: matrix.is_self_hosted == true
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
 
       - name: Setup Rust
         if: matrix.is_self_hosted != true
