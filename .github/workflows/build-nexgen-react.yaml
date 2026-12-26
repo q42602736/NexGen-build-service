@@ -778,6 +778,102 @@ jobs:
             patchelf libfuse2 libcap2-bin policykit-1 xdg-utils gsettings-desktop-schemas \
             libsecret-tools gnome-keyring rpm squashfs-tools zsync
 
+      - name: 缓存 Linux Tauri AppImage 打包工具
+        if: matrix.family == 'linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tauri
+          key: Linux-nexgen-tauri-appimage-tools-${{ matrix.arch }}-v1
+
+      - name: 预下载 Linux AppImage 打包工具
+        if: matrix.family == 'linux'
+        env:
+          LINUX_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          # 预先填充 Tauri bundler 的 AppImage 工具缓存目录，避免打包阶段直连 GitHub 偶发 503 无重试导致中断。
+          tools_dir="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+          mkdir -p "$tools_dir"
+
+          if [ "$LINUX_ARCH" = "arm64" ]; then
+            tools_arch="aarch64"
+            expected_elf_regex="aarch64|ARM64"
+          else
+            tools_arch="x86_64"
+            expected_elf_regex="x86-64|x86_64|AMD64"
+          fi
+
+          is_valid_tool() {
+            local file="$1"
+            local kind="$2"
+            [ -s "$file" ] || return 1
+            if [ "$kind" = "shell" ]; then
+              local first_line=""
+              IFS= read -r first_line < "$file" || return 1
+              [[ "$first_line" == '#!'* ]]
+              return $?
+            fi
+            [ "$(wc -c < "$file")" -gt 4096 ] || return 1
+            [ "$(od -An -tx1 -N4 "$file" | tr -d ' \n')" = "7f454c46" ] || return 1
+            file -b "$file" | grep -qiE "$expected_elf_regex"
+          }
+
+          ensure_tool() {
+            local dest="$1"
+            local kind="$2"
+            local optional="$3"
+            shift 3
+
+            if is_valid_tool "$dest" "$kind"; then
+              chmod 0755 "$dest"
+              echo "复用缓存工具：$(basename "$dest")"
+              return 0
+            fi
+            rm -f "$dest"
+
+            local url tmp
+            for url in "$@"; do
+              tmp="$(mktemp "$tools_dir/.$(basename "$dest").XXXXXX")"
+              echo "下载 $(basename "$dest") <- $url"
+              if curl --fail --show-error --silent --location \
+                --connect-timeout 20 --max-time 180 \
+                --retry 5 --retry-delay 5 --retry-all-errors \
+                -o "$tmp" "$url" && is_valid_tool "$tmp" "$kind"; then
+                chmod 0755 "$tmp"
+                mv -f "$tmp" "$dest"
+                return 0
+              fi
+              rm -f "$tmp"
+              echo "::warning::下载或校验失败，尝试备用源：$url"
+            done
+
+            if [ "$optional" = "true" ]; then
+              echo "::warning::可选工具 $(basename "$dest") 预下载失败，将由 linuxdeploy 回退内置版本。"
+              return 0
+            fi
+            echo "::error::必需的 AppImage 打包工具下载失败：$(basename "$dest")"
+            return 1
+          }
+
+          ensure_tool "$tools_dir/AppRun-${tools_arch}" elf false \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-${tools_arch}"
+
+          ensure_tool "$tools_dir/linuxdeploy-${tools_arch}.AppImage" elf false \
+            "https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-${tools_arch}.AppImage"
+
+          ensure_tool "$tools_dir/linuxdeploy-plugin-gtk.sh" shell false \
+            "https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh" \
+            "https://cdn.jsdelivr.net/gh/tauri-apps/linuxdeploy-plugin-gtk@master/linuxdeploy-plugin-gtk.sh"
+
+          ensure_tool "$tools_dir/linuxdeploy-plugin-gstreamer.sh" shell false \
+            "https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh" \
+            "https://cdn.jsdelivr.net/gh/tauri-apps/linuxdeploy-plugin-gstreamer@master/linuxdeploy-plugin-gstreamer.sh"
+
+          ensure_tool "$tools_dir/linuxdeploy-plugin-appimage.AppImage" elf true \
+            "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-${tools_arch}.AppImage"
+
+          ls -lh "$tools_dir"
+
       - name: Apply App Icon
         shell: bash
         run: node build-server/.github/scripts/apply-nexgen-icon.mjs source
