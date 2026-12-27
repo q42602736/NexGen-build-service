@@ -46,6 +46,10 @@ function convertNexgenProfile(nexgen) {
   if (Object.prototype.hasOwnProperty.call(ui, "variant")) {
     ui.variant = normalizeUiVariant(ui.variant);
   }
+  if (Object.prototype.hasOwnProperty.call(ui, "hide_plans") || Object.prototype.hasOwnProperty.call(ui, "hidePlans")) {
+    ui.hide_plans = boolOrUndefined(ui.hide_plans ?? ui.hidePlans);
+    delete ui.hidePlans;
+  }
   converted.ui = {
     ...ui,
     direct_message: normalizeDirectMessageOverride(ui.direct_message ?? ui.directMessage),
@@ -79,6 +83,7 @@ function convertXboardToNexgen(xboard) {
     ui: {
       hide_traffic_details: boolOrUndefined(ui.hide_traffic_details),
       hide_node_status: boolOrUndefined(ui.hide_node_status),
+      hide_plans: boolOrUndefined(ui.hide_plans ?? ui.hidePlans),
       hide_purchase_coupon: boolOrUndefined(ui.hide_purchase_coupon ?? ui.hidePurchaseCoupon),
       hide_plan_speed: boolOrUndefined(ui.hide_plan_speed ?? ui.hidePlanSpeed),
       hide_current_node_label: boolOrUndefined(ui.hide_current_node_label ?? ui.hideCurrentNodeLabel),

@@ -33,7 +33,7 @@ on:
         type: string
         default: 'nexgen'
       platforms:
-        description: '选择平台：all, windows, windows-amd64, windows-arm64, android, android-tv, linux（双架构全部格式）, macos, macos-amd64, macos-arm64'
+        description: '选择平台：all, windows, windows-amd64, windows-arm64, android, android-tv, linux（双架构全部格式）, openwrt（软路由双架构 IPK+APK）, openwrt-amd64, openwrt-arm64, macos, macos-amd64, macos-arm64'
         required: true
         type: string
         default: 'all'
@@ -277,13 +277,33 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      has_build_jobs: ${{ steps.matrix.outputs.has_build_jobs }}
+      has_router: ${{ steps.matrix.outputs.has_router }}
+      router_arches: ${{ steps.matrix.outputs.router_arches }}
+      router_label: ${{ steps.matrix.outputs.router_label }}
     steps:
       - name: Resolve Selected Platforms
         id: matrix
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          SOURCE_BRANCH: ${{ github.event.inputs.branch || 'xiaov2board/Xboard' }}
         run: |
-          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          ENCODED_BRANCH=$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$SOURCE_BRANCH")
+          ROUTER_SCRIPT_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: token $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${NEXGEN_SOURCE_REPO}/contents/scripts/package-router.mjs?ref=${ENCODED_BRANCH}" || echo "000")
+          SUPPORTS_ROUTER="false"
+          if [ "$ROUTER_SCRIPT_STATUS" = "200" ]; then
+            SUPPORTS_ROUTER="true"
+          fi
+          echo "目标分支 ${SOURCE_BRANCH} 软路由打包支持：${SUPPORTS_ROUTER} (HTTP ${ROUTER_SCRIPT_STATUS})"
+
+          SUPPORTS_ROUTER="$SUPPORTS_ROUTER" SOURCE_BRANCH="$SOURCE_BRANCH" node - <<'NODE' >> "$GITHUB_OUTPUT"
           const raw = `${{ github.event.inputs.platforms }}` || "all";
+          const supportsRouter = process.env.SUPPORTS_ROUTER === "true";
+          const sourceBranch = process.env.SOURCE_BRANCH || "xiaov2board/Xboard";
           const allowedMacosRunners = new Set(["macos-15", "macos-26", "macos-15-intel", "local-mac"]);
           const requestedMacosRunner = String(`${{ github.event.inputs.macos_runner }}` || "macos-15").trim();
           const macosRunnerChoice = allowedMacosRunners.has(requestedMacosRunner) ? requestedMacosRunner : "macos-15";
@@ -315,23 +335,52 @@ jobs:
               .toLowerCase()
               .replace(/[\s_]+/g, "-");
             if (token === "androidtv" || token === "android-television" || token === "tv") return "android-tv";
+            if (token === "router") return "openwrt";
             return token;
           };
           const tokens = raw.split(",").map(normalizePlatformToken).filter(Boolean);
           const selected = new Set();
+          const routerArches = new Set();
+          let explicitRouterRequested = false;
           const addFamily = (family) => catalog.filter((item) => item.family === family).forEach((item) => selected.add(item.platform));
           const addPlatform = (platform) => catalog.some((item) => item.platform === platform) && selected.add(platform);
 
           for (const token of tokens.length ? tokens : ["all"]) {
             if (token === "all") {
               catalog.forEach((item) => selected.add(item.platform));
+              if (supportsRouter) {
+                routerArches.add("x86_64");
+                routerArches.add("aarch64_generic");
+              } else {
+                console.error(`::notice::当前源码分支 ${sourceBranch} 未包含 scripts/package-router.mjs，全平台模式自动跳过软路由打包。`);
+              }
               break;
+            }
+            if (token === "openwrt") {
+              explicitRouterRequested = true;
+              routerArches.add("x86_64");
+              routerArches.add("aarch64_generic");
+              continue;
+            }
+            if (token === "openwrt-amd64" || token === "openwrt-x86-64") {
+              explicitRouterRequested = true;
+              routerArches.add("x86_64");
+              continue;
+            }
+            if (token === "openwrt-arm64" || token === "openwrt-aarch64") {
+              explicitRouterRequested = true;
+              routerArches.add("aarch64_generic");
+              continue;
             }
             if (token === "windows" || token === "macos" || token === "linux") {
               addFamily(token);
               continue;
             }
             addPlatform(token);
+          }
+
+          if (explicitRouterRequested && !supportsRouter) {
+            throw new Error(`所选源码分支（${sourceBranch}）暂不支持软路由打包（缺少 scripts/package-router.mjs），请切换至已支持软路由的分支。`);
           }
 
           const combineMacos = selected.has("macos-arm64") && selected.has("macos-amd64");
@@ -348,16 +397,33 @@ jobs:
             }
             include.push(item);
           }
-          if (include.length === 0) {
+
+          const hasBuildJobs = include.length > 0;
+          const hasRouter = routerArches.size > 0;
+          if (!hasBuildJobs && !hasRouter) {
             throw new Error(`无效的打包平台选择：${raw}`);
           }
-          console.log(`matrix=${JSON.stringify({ include })}`);
+
+          let routerLabel = "openwrt";
+          if (routerArches.size === 1) {
+            routerLabel = routerArches.has("x86_64") ? "openwrt-amd64" : "openwrt-arm64";
+          }
+          const safeMatrix = hasBuildJobs
+            ? { include }
+            : { include: [{ platform: "none", os: "ubuntu-latest", family: "none", arch: "", is_self_hosted: false }] };
+
+          console.log(`has_build_jobs=${hasBuildJobs ? "true" : "false"}`);
+          console.log(`matrix=${JSON.stringify(safeMatrix)}`);
+          console.log(`has_router=${hasRouter ? "true" : "false"}`);
+          console.log(`router_arches=${Array.from(routerArches).join(",")}`);
+          console.log(`router_label=${routerLabel}`);
           NODE
 
   build:
     permissions:
       contents: write
     needs: [prepare-release, resolve-build-matrix]
+    if: ${{ !cancelled() && needs.resolve-build-matrix.outputs.has_build_jobs == 'true' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.resolve-build-matrix.outputs.matrix) }}
@@ -1724,6 +1790,220 @@ jobs:
           fi
           echo "已清理本机临时成品与 bundle（保留单份 Rust/appdmg 加速缓存）"
 
+  # 独立构建 NexGen Client React 的 OpenWrt 软路由安装包（IPK + APK，支持 x86_64 与 ARM64）
+  build-router:
+    name: build-router (${{ needs.resolve-build-matrix.outputs.router_label }})
+    permissions:
+      contents: write
+    needs: [prepare-release, resolve-build-matrix]
+    if: ${{ !cancelled() && needs.resolve-build-matrix.outputs.has_router == 'true' }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Configure Network Retries
+        run: |
+          cat > "$RUNNER_TEMP/ci-retry-env.sh" <<'EOF'
+          retry() {
+            local max_attempts="${CI_RETRY_ATTEMPTS:-5}"
+            local delay_seconds="${CI_RETRY_DELAY_SECONDS:-5}"
+            local attempt=1
+            local exit_code=0
+            local label="${RETRY_LABEL:-${1##*/}}"
+            while true; do
+              "$@" && return 0
+              exit_code=$?
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "::error::${label} 失败，已重试 ${max_attempts} 次。"
+                return "$exit_code"
+              fi
+              echo "::warning::${label} 失败，准备重试 ${attempt}/${max_attempts}。"
+              sleep $((delay_seconds * attempt))
+              attempt=$((attempt + 1))
+            done
+          }
+          EOF
+          echo "BASH_ENV=$RUNNER_TEMP/ci-retry-env.sh" >> "$GITHUB_ENV"
+
+      - name: Checkout Build Scripts
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: build-server
+
+      - name: Checkout NexGen Source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: ${{ env.NEXGEN_SOURCE_REPO }}
+          ref: ${{ github.event.inputs.branch || 'xiaov2board/Xboard' }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          submodules: recursive
+          path: source
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            source/core/mihomo/go.sum
+            source/router/nexgen-router/src/go.sum
+
+      - name: 安装软路由打包依赖
+        run: |
+          while IFS= read -r -d '' source_file; do
+            sudo sed -i \
+              -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+              -e 's|https://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+              "$source_file"
+          done < <(sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -print0)
+          RETRY_LABEL="apt-get update" retry timeout --signal=TERM 120s sudo apt-get update -y
+          RETRY_LABEL="apt-get install libarchive-tools" retry timeout --signal=TERM 120s sudo apt-get install -y --no-install-recommends libarchive-tools
+          RETRY_LABEL="docker pull alpine:latest" retry docker pull alpine:latest
+
+      - name: Install Dependencies
+        working-directory: source
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: retry npm ci
+
+      - name: Warm Go Module Cache
+        run: |
+          set -euo pipefail
+          for module_dir in source/core/mihomo source/router/nexgen-router/src; do
+            if [ -f "$module_dir/go.mod" ]; then
+              echo "=== Go module 预热：$module_dir ==="
+              (cd "$module_dir" && retry go mod download)
+            fi
+          done
+
+      - name: Apply Profile Config
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          PROFILE_NAME: ${{ github.event.inputs.profile }}
+          PROFILE_BRANCH: ${{ github.event.inputs.profile_branch }}
+        run: |
+          PROFILE_PATH="profiles/$PROFILE_NAME.yaml"
+          ENCODED_PROFILE_PATH=$(node -e "console.log(process.argv[1].split('/').map(encodeURIComponent).join('/'))" "$PROFILE_PATH")
+          API_RESPONSE=$(curl -s -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${PROFILE_REPO}/contents/${ENCODED_PROFILE_PATH}?ref=${PROFILE_BRANCH}")
+          if ! echo "$API_RESPONSE" | grep -q '"content"'; then
+            echo "::error::读取配置档案失败：$PROFILE_PATH"
+            exit 1
+          fi
+          printf '%s' "$API_RESPONSE" | node -e "
+            const fs = require('fs');
+            const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+            process.stdout.write(Buffer.from(String(data.content || '').replace(/\\n/g, ''), 'base64').toString());
+          " > profile.yaml
+          node build-server/.github/scripts/nexgen-profile-to-config.mjs profile.yaml source/nexgen.config.yaml source/nexgen.config.yaml
+
+      - name: Apply App Version
+        run: node build-server/.github/scripts/apply-nexgen-version.mjs source "${{ github.event.inputs.tag }}"
+
+      - name: Build OpenWrt Router Packages
+        working-directory: source
+        env:
+          GOMAXPROCS: '2'
+          GOFLAGS: '-p=1'
+          ROUTER_ARCHES: ${{ needs.resolve-build-matrix.outputs.router_arches }}
+          ROUTER_VERSION: ${{ github.event.inputs.tag }}
+          ROUTER_RELEASE: ${{ github.run_number }}
+        run: |
+          if [ ! -f scripts/package-router.mjs ]; then
+            echo "::error::当前源码分支缺少 scripts/package-router.mjs，无法打包软路由。"
+            exit 1
+          fi
+          rm -rf dist/router
+          node scripts/package-router.mjs \
+            --arch "$ROUTER_ARCHES" \
+            --formats both \
+            --version "$ROUTER_VERSION" \
+            --release "$ROUTER_RELEASE" \
+            --output-dir dist/router
+
+          shopt -s nullglob
+          IFS=',' read -r -a arch_list <<< "$ROUTER_ARCHES"
+          for arch in "${arch_list[@]}"; do
+            [ -n "$arch" ] || continue
+            ipk_files=(dist/router/*_"${arch}".ipk)
+            apk_files=(dist/router/*_"${arch}".apk)
+            if [ "${#ipk_files[@]}" -ne 1 ] || [ "${#apk_files[@]}" -ne 1 ]; then
+              echo "::error::软路由 ${arch} 产物缺失或数量异常（ipk=${#ipk_files[@]}, apk=${#apk_files[@]}）。"
+              ls -la dist/router || true
+              exit 1
+            fi
+            (cd dist/router && sha256sum -c "$(basename "${ipk_files[0]}").sha256" && sha256sum -c "$(basename "${apk_files[0]}").sha256")
+          done
+          echo "=== OpenWrt Router Artifacts ==="
+          ls -lh dist/router/
+
+      - name: Upload Router Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+          UPLOAD_URL: ${{ needs.prepare-release.outputs.upload_url }}
+        run: |
+          shopt -s nullglob
+          upload_files=(
+            source/dist/router/*.ipk
+            source/dist/router/*.ipk.sha256
+            source/dist/router/*.apk
+            source/dist/router/*.apk.sha256
+          )
+          if [ "${#upload_files[@]}" -eq 0 ]; then
+            echo "::error::未找到可上传的软路由安装包。"
+            exit 1
+          fi
+
+          ASSETS_RESPONSE=$(curl -sS --fail -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets")
+
+          for file in "${upload_files[@]}"; do
+            [ -f "$file" ] || continue
+            asset_name="$(basename "$file")"
+            content_type="application/octet-stream"
+            case "$asset_name" in
+              *.sha256) content_type="text/plain; charset=utf-8" ;;
+            esac
+
+            existing_id=$(printf '%s' "$ASSETS_RESPONSE" | node -e "
+              const fs = require('fs');
+              const assetName = process.argv[1];
+              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+              const item = (Array.isArray(data) ? data : []).find(x => x && x.name === assetName);
+              process.stdout.write(item && item.id ? String(item.id) : '');
+            " "$asset_name")
+            if [ -n "$existing_id" ]; then
+              echo "Deleting existing router release asset: $asset_name"
+              curl -sS --fail -X DELETE -H "Authorization: token $GH_TOKEN" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/${existing_id}" > /dev/null
+            fi
+
+            encoded_name="$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$asset_name")"
+            echo "Uploading router release asset: $asset_name"
+            upload_response=$(curl -sS --fail --http1.1 --retry 5 --retry-delay 2 --retry-all-errors -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Content-Type: $content_type" \
+              -H "Expect:" \
+              --upload-file "$file" \
+              "${UPLOAD_URL}?name=${encoded_name}")
+            uploaded_state=$(printf '%s' "$upload_response" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(String((d&&d.state)||''));")
+            if [ "$uploaded_state" != "uploaded" ]; then
+              echo "::error::软路由产物上传校验失败：$asset_name"
+              echo "$upload_response"
+              exit 1
+            fi
+          done
+
   # 当 GitHub 官方 macOS 托管机排不到资源或失败时，实时探活本机隔离 Runner，在线则自动无缝兜底补打
   check-macos-fallback:
     permissions:
@@ -1731,7 +2011,7 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     needs: [prepare-release, resolve-build-matrix, build]
-    if: ${{ !cancelled() && needs.build.result != 'success' }}
+    if: ${{ !cancelled() && needs.build.result != 'success' && needs.build.result != 'skipped' }}
     outputs:
       should_fallback: ${{ steps.decide.outputs.should_fallback }}
       other_platforms_ok: ${{ steps.decide.outputs.other_platforms_ok }}
@@ -2121,8 +2401,8 @@ jobs:
     defaults:
       run:
         shell: bash
-    needs: [prepare-release, build, check-macos-fallback, build-macos-fallback]
-    if: ${{ !cancelled() && (needs.build.result == 'success' || (needs.check-macos-fallback.outputs.other_platforms_ok == 'true' && needs.build-macos-fallback.result == 'success')) }}
+    needs: [prepare-release, build, check-macos-fallback, build-macos-fallback, build-router]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped' || (needs.check-macos-fallback.outputs.other_platforms_ok == 'true' && needs.build-macos-fallback.result == 'success')) && (needs.build-router.result == 'success' || needs.build-router.result == 'skipped') }}
     steps:
       - name: Configure Network Retries
         shell: bash
