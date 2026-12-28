@@ -2587,6 +2587,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [ prepare-release, build, check-macos-fallback, build-macos-fallback, build-linux, build-router ]
     if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped' || (needs.check-macos-fallback.outputs.other_platforms_ok == 'true' && needs.build-macos-fallback.result == 'success')) && (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') && (needs.build-router.result == 'success' || needs.build-router.result == 'skipped') }}
     steps:
@@ -2597,21 +2598,26 @@ jobs:
         run: |
           mkdir -p ./dist
 
-          ASSETS_RESPONSE=$(curl -sS --fail -H "Authorization: token $GH_TOKEN" \
+          ASSETS_RESPONSE=$(curl -sS --fail --connect-timeout 30 --max-time 60 -H "Authorization: token $GH_TOKEN" \
             "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets")
 
-          printf '%s' "$ASSETS_RESPONSE" | node -e "
-            const fs = require('fs');
-            const data = JSON.parse(fs.readFileSync(0, 'utf8'));
-            const assets = (Array.isArray(data) ? data : [])
-              .filter(item => item && item.id && item.name && !item.name.endsWith('-bundle.zip'));
+          printf '%s' "$ASSETS_RESPONSE" | node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(0, "utf8"));
+            const bundlePattern = /-bundle\.(?:zip(?:\.sha256|\.manifest\.txt|\.part-[^/]+)?|z\d+)$/i;
+            const assets = (Array.isArray(data) ? data : []).filter((item) => {
+              if (!item || !item.id || !item.name) return false;
+              if (item.state && item.state !== "uploaded") return false;
+              return !bundlePattern.test(String(item.name));
+            });
             for (const asset of assets) {
-              process.stdout.write(String(asset.id) + '\t' + asset.name + '\n');
+              process.stdout.write(String(asset.id) + "\t" + asset.name + "\n");
             }
-          " | while IFS=$'\t' read -r asset_id asset_name; do
+          ' | while IFS=$'\t' read -r asset_id asset_name; do
             [ -n "$asset_id" ] || continue
             echo "Downloading release asset: $asset_name"
-            curl -L -sS --fail \
+            curl -L -sS --fail --retry 3 --retry-delay 3 \
+              --connect-timeout 30 --speed-limit 51200 --speed-time 60 --max-time 300 \
               -H "Authorization: token $GH_TOKEN" \
               -H "Accept: application/octet-stream" \
               "https://api.github.com/repos/${{ github.repository }}/releases/assets/${asset_id}" \
@@ -2672,7 +2678,8 @@ jobs:
 
           mkdir -p ./release
           cd ./dist
-          zip -r "../release/${PACKAGE_NAME}" . -x "*.DS_Store"
+          # 安装包本身均为已压缩格式，采用零压缩存储 (-0) 可大幅缩短合集打包耗时且体积几乎一致
+          zip -0 -r "../release/${PACKAGE_NAME}" . -x "*.DS_Store"
 
           echo "package_name=${PACKAGE_NAME}" >> $GITHUB_OUTPUT
           echo "package_path=./release/${PACKAGE_NAME}" >> $GITHUB_OUTPUT
@@ -2686,7 +2693,7 @@ jobs:
           RELEASE_UPLOAD_URL: ${{ needs.prepare-release.outputs.upload_url }}
         run: |
           PACKAGE_NAME="${{ steps.package.outputs.package_name }}"
-          ASSETS_RESPONSE=$(curl -sS --fail -H "Authorization: token $GH_TOKEN" \
+          ASSETS_RESPONSE=$(curl -sS --fail --connect-timeout 30 --max-time 60 -H "Authorization: token $GH_TOKEN" \
             "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets")
           printf '%s' "$ASSETS_RESPONSE" | node -e '
             const fs = require("fs");
@@ -2709,13 +2716,14 @@ jobs:
           ' "$PACKAGE_NAME" | while IFS=$'\t' read -r asset_id asset_name; do
             [ -n "$asset_id" ] || continue
             echo "Deleting existing bundle asset: $asset_name"
-            curl -sS --fail -X DELETE -H "Authorization: token $GH_TOKEN" \
+            curl -sS --fail --connect-timeout 30 --max-time 60 -X DELETE -H "Authorization: token $GH_TOKEN" \
               "https://api.github.com/repos/${{ github.repository }}/releases/assets/${asset_id}" > /dev/null
           done
 
           cd ./release
-          BUNDLE_PART_BYTES=$((1024 * 1024 * 1024))
-          BUNDLE_PART_SIZE="1024m"
+          # 单卷上限设为 500 MiB，避免向 GitHub uploads.github.com 上传大文件时限速挂死或中途超时
+          BUNDLE_PART_BYTES=$((500 * 1024 * 1024))
+          BUNDLE_PART_SIZE="500m"
           FILESIZE=$(du -h "$PACKAGE_NAME" | cut -f1)
           PACKAGE_BYTES=$(wc -c < "$PACKAGE_NAME" | tr -d ' ')
           UPLOAD_DIR="./upload"
@@ -2723,23 +2731,46 @@ jobs:
           mkdir -p "$UPLOAD_DIR"
 
           if [ "$PACKAGE_BYTES" -gt "$BUNDLE_PART_BYTES" ]; then
-            echo "::notice::合集包 $PACKAGE_NAME 大小为 $FILESIZE，超过 1 GiB，将生成 ZIP 分卷上传。"
-            zip -s "$BUNDLE_PART_SIZE" "$PACKAGE_NAME" --out "$UPLOAD_DIR/$PACKAGE_NAME"
+            echo "::notice::合集包 $PACKAGE_NAME 大小为 $FILESIZE，超过 500 MiB，将按 500 MiB 生成 ZIP 分卷上传。"
+            zip -0 -s "$BUNDLE_PART_SIZE" "$PACKAGE_NAME" --out "$UPLOAD_DIR/$PACKAGE_NAME"
             {
-              printf '%s 已按 1 GiB 生成 ZIP 分卷上传。\n\n' "$PACKAGE_NAME"
+              printf '%s 已按 500 MiB 生成 ZIP 分卷上传。\n\n' "$PACKAGE_NAME"
               printf '下载同名前缀的 .z01/.z02/... 和 .zip 到同一目录，然后打开 .zip 解压。\n'
               printf 'Windows 推荐 7-Zip/WinRAR，macOS 推荐 Keka/The Unarchiver。\n'
               printf '校验命令:\n'
               printf 'sha256sum -c %s.sha256\n' "$PACKAGE_NAME"
             } > "$UPLOAD_DIR/${PACKAGE_NAME}.manifest.txt"
           else
-            echo "::notice::合集包 $PACKAGE_NAME 大小为 $FILESIZE，未超过 1 GiB，将直接上传完整 zip。"
+            echo "::notice::合集包 $PACKAGE_NAME 大小为 $FILESIZE，未超过 500 MiB，将直接上传完整 zip。"
             cp "$PACKAGE_NAME" "$UPLOAD_DIR/$PACKAGE_NAME"
           fi
           (
             cd "$UPLOAD_DIR"
             find . -maxdepth 1 -type f ! -name "*.sha256" -print0 | sort -z | xargs -0 sha256sum > "${PACKAGE_NAME}.sha256"
           )
+
+          delete_release_asset_by_name() {
+            local target_name="$1"
+            local list_json
+            list_json=$(curl -sS --fail --connect-timeout 30 --max-time 60 -H "Authorization: token $GH_TOKEN" \
+              "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets" 2>/dev/null || true)
+            [ -n "$list_json" ] || return 0
+            printf '%s' "$list_json" | node -e '
+              const fs = require("fs");
+              const target = process.argv[1];
+              const data = JSON.parse(fs.readFileSync(0, "utf8"));
+              for (const item of Array.isArray(data) ? data : []) {
+                if (item && item.id && item.name === target) {
+                  process.stdout.write(`${item.id}\t${item.state || ""}\n`);
+                }
+              }
+            ' "$target_name" | while IFS=$'\t' read -r stale_id stale_state; do
+              [ -n "$stale_id" ] || continue
+              echo "Cleaning stale/duplicate release asset before upload: $target_name (id=$stale_id state=$stale_state)"
+              curl -sS --connect-timeout 30 --max-time 60 -X DELETE -H "Authorization: token $GH_TOKEN" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/${stale_id}" > /dev/null || true
+            done
+          }
 
           upload_release_asset() {
             local file_path="$1"
@@ -2755,40 +2786,62 @@ jobs:
             local encoded_name
             encoded_name=$(node -e "console.log(encodeURIComponent(process.argv[1]))" "$asset_name")
 
-            echo "Uploading merged bundle asset: $asset_name ($filesize)"
-            local upload_response
-            upload_response=$(curl --fail --http1.1 --retry 5 --retry-delay 2 --retry-all-errors \
-              --connect-timeout 30 --max-time 1800 --speed-time 300 --speed-limit 1024 \
-              --progress-bar -X POST \
-              -H "Authorization: token $GH_TOKEN" \
-              -H "Content-Type: $content_type" \
-              -H "Expect:" \
-              "${RELEASE_UPLOAD_URL}?name=${encoded_name}" \
-              --upload-file "$file_path")
+            local attempt=1
+            local max_attempts=4
+            while [ "$attempt" -le "$max_attempts" ]; do
+              delete_release_asset_by_name "$asset_name"
+              echo "Uploading merged bundle asset: $asset_name ($filesize) [attempt ${attempt}/${max_attempts}]"
+              local resp_file http_code curl_rc
+              resp_file="$(mktemp)"
+              set +e
+              http_code=$(curl -sS --http1.1 \
+                --connect-timeout 30 \
+                --speed-limit 51200 \
+                --speed-time 60 \
+                --max-time 420 \
+                -o "$resp_file" \
+                -w "%{http_code}" \
+                -X POST \
+                -H "Authorization: token $GH_TOKEN" \
+                -H "Content-Type: $content_type" \
+                -H "Expect:" \
+                --upload-file "$file_path" \
+                "${RELEASE_UPLOAD_URL}?name=${encoded_name}")
+              curl_rc=$?
+              set -e
 
-            local uploaded_asset_id uploaded_asset_name uploaded_asset_state
-            uploaded_asset_id=$(printf '%s' "$upload_response" | node -e "
-              const fs = require('fs');
-              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
-              process.stdout.write(data && data.id ? String(data.id) : '');
-            ")
-            uploaded_asset_name=$(printf '%s' "$upload_response" | node -e "
-              const fs = require('fs');
-              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
-              process.stdout.write(data && data.name ? String(data.name) : '');
-            ")
-            uploaded_asset_state=$(printf '%s' "$upload_response" | node -e "
-              const fs = require('fs');
-              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
-              process.stdout.write(data && data.state ? String(data.state) : '');
-            ")
+              local upload_response
+              upload_response="$(cat "$resp_file" 2>/dev/null || true)"
+              rm -f "$resp_file"
 
-            if [ -z "$uploaded_asset_id" ] || [ "$uploaded_asset_name" != "$asset_name" ] || [ "$uploaded_asset_state" != "uploaded" ]; then
-              echo "::error::Merged bundle upload verification failed: $asset_name"
-              echo "$upload_response"
-              exit 1
-            fi
-            echo "Uploaded merged bundle asset verified: id=$uploaded_asset_id state=$uploaded_asset_state name=$uploaded_asset_name"
+              if [ "$curl_rc" -eq 0 ] && [ "$http_code" -ge 200 ] && [ "$http_code" -lt 300 ]; then
+                local uploaded_asset_id uploaded_asset_name uploaded_asset_state
+                uploaded_asset_id=$(printf '%s' "$upload_response" | node -e '
+                  const fs = require("fs");
+                  try { const d = JSON.parse(fs.readFileSync(0, "utf8")); process.stdout.write(d && d.id ? String(d.id) : ""); } catch {}
+                ')
+                uploaded_asset_name=$(printf '%s' "$upload_response" | node -e '
+                  const fs = require("fs");
+                  try { const d = JSON.parse(fs.readFileSync(0, "utf8")); process.stdout.write(d && d.name ? String(d.name) : ""); } catch {}
+                ')
+                uploaded_asset_state=$(printf '%s' "$upload_response" | node -e '
+                  const fs = require("fs");
+                  try { const d = JSON.parse(fs.readFileSync(0, "utf8")); process.stdout.write(d && d.state ? String(d.state) : ""); } catch {}
+                ')
+                if [ -n "$uploaded_asset_id" ] && [ "$uploaded_asset_name" = "$asset_name" ] && [ "$uploaded_asset_state" = "uploaded" ]; then
+                  echo "Uploaded merged bundle asset verified: id=$uploaded_asset_id state=$uploaded_asset_state name=$uploaded_asset_name"
+                  return 0
+                fi
+              fi
+
+              echo "::warning::上传合集分卷 ${asset_name} 失败（attempt=${attempt}/${max_attempts}, curl_rc=${curl_rc}, http=${http_code}）：${upload_response:0:300}"
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "::error::Merged bundle upload failed after ${max_attempts} attempts: $asset_name"
+                exit 1
+              fi
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
           }
 
           while IFS= read -r upload_file; do
