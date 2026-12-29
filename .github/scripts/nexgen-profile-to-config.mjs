@@ -617,12 +617,24 @@ function toYaml(value, indent = 0) {
   return `${lines.join("\n")}\n`;
 }
 
+const YAML_PLAIN_SCALAR_UNSAFE_PREFIX = /^[@`%&*!|>'",?:#{}\[\]-]/;
+const YAML_AMBIGUOUS_LITERAL =
+  /^(?:true|false|yes|no|on|off|null|~|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$/i;
+
 function formatScalar(value) {
   if (value === null || value === undefined) return "";
   if (typeof value === "boolean" || typeof value === "number") return String(value);
   const textValue = String(value);
   if (textValue === "") return "";
-  if (/^[A-Za-z0-9_./:@?=&%,+ -]+$/.test(textValue) && !/^\s|\s$/.test(textValue) && !textValue.startsWith("#")) {
+  if (
+    /^[A-Za-z0-9_./:@?=&%,+ -]+$/.test(textValue)
+    && !/^\s|\s$/.test(textValue)
+    && !YAML_PLAIN_SCALAR_UNSAFE_PREFIX.test(textValue)
+    && !textValue.includes(": ")
+    && !textValue.endsWith(":")
+    && !textValue.includes(" #")
+    && !YAML_AMBIGUOUS_LITERAL.test(textValue)
+  ) {
     return textValue;
   }
   return JSON.stringify(textValue);
