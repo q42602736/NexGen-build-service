@@ -836,11 +836,57 @@ jobs:
 
       - name: Setup Flutter (macOS Self-Hosted)
         if: steps.check.outputs.should_run == 'true' && (matrix.build_platform == 'macos' || matrix.build_platform == 'ios') && matrix.is_self_hosted == true
-        uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
-          flutter-version: "${{ env.FLUTTER_VERSION }}"
-          cache: false
+        run: |
+          set -euo pipefail
+          echo "FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn" >> "$GITHUB_ENV"
+          echo "PUB_HOSTED_URL=https://pub.flutter-io.cn" >> "$GITHUB_ENV"
+          echo "GOPROXY=https://goproxy.cn,direct" >> "$GITHUB_ENV"
+          echo "NPM_CONFIG_REGISTRY=https://registry.npmmirror.com" >> "$GITHUB_ENV"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
+
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          sdk_arch="arm64"
+          if [ "$(uname -m)" != "arm64" ]; then
+            sdk_arch="x64"
+          fi
+          ver="${FLUTTER_VERSION}"
+          cache_dir="$runner_home/_cache/flutter-${ver}-${sdk_arch}"
+          if [ ! -x "$cache_dir/bin/flutter" ]; then
+            mkdir -p "$runner_home/_cache"
+            tmp_dir="$(mktemp -d "$runner_home/_cache/.flutter-dl.XXXXXX")"
+            trap 'rm -rf "$tmp_dir"' EXIT
+            archive_rel="stable/macos/flutter_macos_${sdk_arch}_${ver}-stable.zip"
+            if [ "$sdk_arch" = "x64" ]; then
+              archive_rel="stable/macos/flutter_macos_${ver}-stable.zip"
+            fi
+            downloaded="false"
+            for base_url in "https://storage.flutter-io.cn/flutter_infra_release/releases" "https://storage.googleapis.com/flutter_infra_release/releases"; do
+              echo "下载 Flutter ${ver} (${sdk_arch})：$base_url/$archive_rel"
+              if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "$base_url/$archive_rel" -o "$tmp_dir/flutter.zip"; then
+                downloaded="true"
+                break
+              fi
+            done
+            if [ "$downloaded" != "true" ]; then
+              echo "::error::无法下载 Flutter ${ver} (${sdk_arch}) SDK"
+              exit 1
+            fi
+            unzip -q "$tmp_dir/flutter.zip" -d "$tmp_dir/extract"
+            rm -rf "$cache_dir"
+            mv "$tmp_dir/extract/flutter" "$cache_dir"
+            rm -rf "$tmp_dir"
+            trap - EXIT
+          else
+            echo "✓ 复用本机缓存 Flutter SDK：$cache_dir"
+          fi
+          echo "$cache_dir/bin" >> "$GITHUB_PATH"
+          echo "$cache_dir/bin/cache/dart-sdk/bin" >> "$GITHUB_PATH"
+          export PATH="$cache_dir/bin:$cache_dir/bin/cache/dart-sdk/bin:$PATH"
+          flutter --version
 
       - name: Setup Flutter (Linux amd64)
         if: steps.check.outputs.should_run == 'true' && matrix.build_platform == 'linux' && matrix.arch == 'amd64'
@@ -2471,11 +2517,57 @@ jobs:
           cache: false
 
       - name: Setup Flutter (macOS Self-Hosted)
-        uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
-          flutter-version: "${{ env.FLUTTER_VERSION }}"
-          cache: false
+        run: |
+          set -euo pipefail
+          echo "FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn" >> "$GITHUB_ENV"
+          echo "PUB_HOSTED_URL=https://pub.flutter-io.cn" >> "$GITHUB_ENV"
+          echo "GOPROXY=https://goproxy.cn,direct" >> "$GITHUB_ENV"
+          echo "NPM_CONFIG_REGISTRY=https://registry.npmmirror.com" >> "$GITHUB_ENV"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
+
+          runner_home="${RUNNER_HOME_DIR:-$HOME/runner}"
+          if [ ! -d "$runner_home" ] && [ -d "$HOME/actions-runner-nexgen" ]; then
+            runner_home="$HOME/actions-runner-nexgen"
+          fi
+          sdk_arch="arm64"
+          if [ "$(uname -m)" != "arm64" ]; then
+            sdk_arch="x64"
+          fi
+          ver="${FLUTTER_VERSION}"
+          cache_dir="$runner_home/_cache/flutter-${ver}-${sdk_arch}"
+          if [ ! -x "$cache_dir/bin/flutter" ]; then
+            mkdir -p "$runner_home/_cache"
+            tmp_dir="$(mktemp -d "$runner_home/_cache/.flutter-dl.XXXXXX")"
+            trap 'rm -rf "$tmp_dir"' EXIT
+            archive_rel="stable/macos/flutter_macos_${sdk_arch}_${ver}-stable.zip"
+            if [ "$sdk_arch" = "x64" ]; then
+              archive_rel="stable/macos/flutter_macos_${ver}-stable.zip"
+            fi
+            downloaded="false"
+            for base_url in "https://storage.flutter-io.cn/flutter_infra_release/releases" "https://storage.googleapis.com/flutter_infra_release/releases"; do
+              echo "下载 Flutter ${ver} (${sdk_arch})：$base_url/$archive_rel"
+              if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "$base_url/$archive_rel" -o "$tmp_dir/flutter.zip"; then
+                downloaded="true"
+                break
+              fi
+            done
+            if [ "$downloaded" != "true" ]; then
+              echo "::error::无法下载 Flutter ${ver} (${sdk_arch}) SDK"
+              exit 1
+            fi
+            unzip -q "$tmp_dir/flutter.zip" -d "$tmp_dir/extract"
+            rm -rf "$cache_dir"
+            mv "$tmp_dir/extract/flutter" "$cache_dir"
+            rm -rf "$tmp_dir"
+            trap - EXIT
+          else
+            echo "✓ 复用本机缓存 Flutter SDK：$cache_dir"
+          fi
+          echo "$cache_dir/bin" >> "$GITHUB_PATH"
+          echo "$cache_dir/bin/cache/dart-sdk/bin" >> "$GITHUB_PATH"
+          export PATH="$cache_dir/bin:$cache_dir/bin/cache/dart-sdk/bin:$PATH"
+          flutter --version
 
       - name: 关闭 macOS Swift Package Manager
         run: flutter config --no-enable-swift-package-manager
