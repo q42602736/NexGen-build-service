@@ -335,8 +335,9 @@ jobs:
         run: |
           GIT_ACCESS_HEADER=$(node -e 'process.stdout.write(Buffer.from("x-access-token:" + process.env.SOURCE_TOKEN).toString("base64"))')
           echo "::add-mask::$GIT_ACCESS_HEADER"
-          git config --global http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global --replace-all http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
+          git config --global --unset-all url."https://github.com/".insteadOf || true
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
 
       - name: Clone private repo
@@ -1702,8 +1703,9 @@ jobs:
         run: |
           GIT_ACCESS_HEADER=$(node -e 'process.stdout.write(Buffer.from("x-access-token:" + process.env.SOURCE_TOKEN).toString("base64"))')
           echo "::add-mask::$GIT_ACCESS_HEADER"
-          git config --global http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global --replace-all http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
+          git config --global --unset-all url."https://github.com/".insteadOf || true
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
           CORE="${{ github.event.inputs.core || 'mihomo' }}"
           SOURCE_REPO="${{ env.MIHOMO_SOURCE_REPO }}"
@@ -2400,8 +2402,9 @@ jobs:
         run: |
           GIT_ACCESS_HEADER=$(node -e 'process.stdout.write(Buffer.from("x-access-token:" + process.env.SOURCE_TOKEN).toString("base64"))')
           echo "::add-mask::$GIT_ACCESS_HEADER"
-          git config --global http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global --replace-all http.https://github.com/.extraheader "Authorization: Basic $GIT_ACCESS_HEADER"
+          git config --global --unset-all url."https://github.com/".insteadOf || true
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
 
       - name: Clone private repo
