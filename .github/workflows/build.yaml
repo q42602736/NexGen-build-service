@@ -2388,6 +2388,7 @@ jobs:
       contents: write
     needs: [ prepare-release, check-macos-fallback ]
     if: ${{ !cancelled() && needs.check-macos-fallback.outputs.should_fallback == 'true' }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.check-macos-fallback.outputs.matrix) }}
@@ -2529,38 +2530,62 @@ jobs:
           RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
           RELEASE_UPLOAD_URL: ${{ needs.prepare-release.outputs.upload_url }}
         run: |
+          set -euo pipefail
           if [ ! -d "./source/dist" ] || [ "$(find ./source/dist -type f | wc -l | tr -d ' ')" = "0" ]; then
             echo "::error::本机兜底未产出任何安装包"
             exit 1
           fi
-          ASSETS_RESPONSE=$(curl -sS --fail -H "Authorization: token $GH_TOKEN" \
-            "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets")
+          delete_existing_asset_by_name() {
+            local target_name="$1"
+            local existing_ids
+            existing_ids=$(curl -sS --fail --max-time 30 -H "Authorization: token $GH_TOKEN" \
+              "https://api.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets?per_page=100" | node -e "
+              const fs = require('fs');
+              const assetName = process.argv[1];
+              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+              for (const item of (Array.isArray(data) ? data : [])) {
+                if (item && item.name === assetName && item.id) console.log(String(item.id));
+              }
+            " "$target_name")
+            while IFS= read -r aid; do
+              [ -n "$aid" ] || continue
+              curl -sS --max-time 30 -X DELETE -H "Authorization: token $GH_TOKEN" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/${aid}" > /dev/null || true
+            done <<< "$existing_ids"
+          }
           cd ./source/dist
           find . -type f | sort | while IFS= read -r file; do
             [ -n "$file" ] || continue
             ASSET_NAME=$(basename "$file")
-            EXISTING_ASSET_ID=$(printf '%s' "$ASSETS_RESPONSE" | node -e "
-              const fs = require('fs');
-              const assetName = process.argv[1];
-              const data = JSON.parse(fs.readFileSync(0, 'utf8'));
-              const asset = (Array.isArray(data) ? data : []).find(item => item && item.name === assetName);
-              process.stdout.write(asset ? String(asset.id) : '');
-            " "$ASSET_NAME")
-            if [ -n "$EXISTING_ASSET_ID" ]; then
-              curl -s -X DELETE -H "Authorization: token $GH_TOKEN" \
-                "https://api.github.com/repos/${{ github.repository }}/releases/assets/${EXISTING_ASSET_ID}" > /dev/null
-            fi
             ENCODED_FILENAME=$(node -e "console.log(encodeURIComponent(process.argv[1]))" "$ASSET_NAME")
-            echo "Uploading fallback Apple asset: $ASSET_NAME"
-            UPLOAD_RESPONSE=$(curl -sS --fail --http1.1 --retry 5 --retry-delay 2 --retry-all-errors -X POST \
-              -H "Authorization: token $GH_TOKEN" \
-              -H "Content-Type: application/octet-stream" \
-              -H "Expect:" \
-              "${RELEASE_UPLOAD_URL}?name=${ENCODED_FILENAME}" \
-              --upload-file "$file")
-            UPLOADED_STATE=$(printf '%s' "$UPLOAD_RESPONSE" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(String((d&&d.state)||''));")
-            if [ "$UPLOADED_STATE" != "uploaded" ]; then
-              echo "::error::本机兜底上传校验失败：$ASSET_NAME"
+            UPLOAD_OK="false"
+            for attempt in 1 2 3 4; do
+              delete_existing_asset_by_name "$ASSET_NAME"
+              echo "Uploading fallback Apple asset (attempt ${attempt}/4): $ASSET_NAME"
+              UPLOAD_RESPONSE=""
+              if UPLOAD_RESPONSE=$(curl -sS --fail --http1.1 \
+                --connect-timeout 30 \
+                --speed-limit 51200 \
+                --speed-time 60 \
+                --max-time 420 \
+                -X POST \
+                -H "Authorization: token $GH_TOKEN" \
+                -H "Content-Type: application/octet-stream" \
+                -H "Expect:" \
+                "${RELEASE_UPLOAD_URL}?name=${ENCODED_FILENAME}" \
+                --upload-file "$file"); then
+                UPLOADED_STATE=$(printf '%s' "$UPLOAD_RESPONSE" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(String((d&&d.state)||''));" 2>/dev/null || true)
+                if [ "$UPLOADED_STATE" = "uploaded" ]; then
+                  echo "✓ 本机兜底产物上传校验通过：$ASSET_NAME"
+                  UPLOAD_OK="true"
+                  break
+                fi
+              fi
+              echo "::warning::本机兜底上传失败或超时（attempt ${attempt}/4）：$ASSET_NAME"
+              sleep $((attempt * 3))
+            done
+            if [ "$UPLOAD_OK" != "true" ]; then
+              echo "::error::本机兜底产物多次重试仍上传失败：$ASSET_NAME"
               exit 1
             fi
           done
