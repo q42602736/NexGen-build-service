@@ -91,6 +91,10 @@ jobs:
       app_name: ${{ steps.release.outputs.app_name }}
       build_matrix: ${{ steps.matrix.outputs.matrix }}
       has_build_jobs: ${{ steps.matrix.outputs.has_build_jobs }}
+      linux_matrix: ${{ steps.matrix.outputs.linux_matrix }}
+      has_linux_jobs: ${{ steps.matrix.outputs.has_linux_jobs }}
+      router_matrix: ${{ steps.matrix.outputs.router_matrix }}
+      has_router_jobs: ${{ steps.matrix.outputs.has_router_jobs }}
     steps:
       - name: Validate Source Token
         env:
@@ -204,7 +208,10 @@ jobs:
         shell: bash
         run: |
           node - <<'NODE' >> "$GITHUB_OUTPUT"
-          const selectedRaw = String(`${{ github.event.inputs.platforms }}` || "all").trim();
+          const selectedRaw = String(`${{ github.event.inputs.platforms }}` || "all").trim().toLowerCase();
+          const normalizedTokens = selectedRaw.split(",").map((item) => item.trim()).filter(Boolean);
+          const selectedCsv = `,${normalizedTokens.join(",")},`;
+          const isAll = normalizedTokens.length === 0 || normalizedTokens.includes("all");
           const core = String(`${{ github.event.inputs.core }}` || "mihomo").trim().toLowerCase();
           const requestedMacosRunner = String(`${{ github.event.inputs.macos_runner }}` || "github").trim();
           const useLocalMac = requestedMacosRunner === "local-mac";
@@ -220,18 +227,53 @@ jobs:
             { platform: "ios", build_platform: "ios", os: useLocalMac ? localMacOs : "macos-latest", arch: "arm64", include_in_all: false, is_self_hosted: useLocalMac },
           ];
 
-          const selectedCsv = `,${selectedRaw},`;
           const include = catalog.filter((item) => {
             if (core === "xray" && item.platform === "android-tv") return false;
-            if (selectedRaw === "all" && item.include_in_all) return true;
+            if (isAll && item.include_in_all) return true;
             if (selectedCsv.includes(`,${item.platform},`)) return true;
             if (item.platform === "windows" && item.arch && selectedCsv.includes(`,windows-${item.arch},`)) return true;
             if (item.platform === "macos" && item.arch && selectedCsv.includes(`,macos-${item.arch},`)) return true;
             return false;
           });
 
+          const linuxCatalog = [
+            { platform: "linux", build_platform: "linux", os: "ubuntu-24.04", arch: "amd64", include_in_all: true, flutter_channel: "stable", flutter_arch: "x64" },
+            { platform: "linux", build_platform: "linux", os: "ubuntu-24.04-arm", arch: "arm64", include_in_all: true, flutter_channel: "master", flutter_arch: "arm64" },
+          ];
+          const linuxInclude = core === "xray" ? [] : linuxCatalog.filter((item) => {
+            if (isAll && item.include_in_all) return true;
+            if (selectedCsv.includes(",linux,")) return true;
+            if (selectedCsv.includes(`,linux-${item.arch},`)) return true;
+            return false;
+          });
+
+          const routerCatalog = [
+            { arch: "amd64", ipk_arch: "x86_64", label: "软路由 x86_64" },
+            { arch: "arm64", ipk_arch: "aarch64_generic", label: "软路由 ARM64" },
+          ];
+          const routerInclude = core === "xray" ? [] : routerCatalog.filter((item) => {
+            if (isAll) return true;
+            if (selectedCsv.includes(",openwrt,")) return true;
+            if (selectedCsv.includes(`,openwrt-${item.arch},`)) return true;
+            return false;
+          });
+
+          const safeBuildMatrix = include.length > 0
+            ? { include }
+            : { include: [{ platform: "none", build_platform: "none", os: "ubuntu-latest", arch: "", include_in_all: false, is_self_hosted: false }] };
+          const safeLinuxMatrix = linuxInclude.length > 0
+            ? { include: linuxInclude }
+            : { include: [{ platform: "none", build_platform: "none", os: "ubuntu-24.04", arch: "", include_in_all: false, flutter_channel: "stable", flutter_arch: "x64" }] };
+          const safeRouterMatrix = routerInclude.length > 0
+            ? { include: routerInclude }
+            : { include: [{ arch: "none", ipk_arch: "none", label: "none" }] };
+
           console.log(`has_build_jobs=${include.length > 0 ? "true" : "false"}`);
-          console.log(`matrix=${JSON.stringify({ include })}`);
+          console.log(`matrix=${JSON.stringify(safeBuildMatrix)}`);
+          console.log(`has_linux_jobs=${linuxInclude.length > 0 ? "true" : "false"}`);
+          console.log(`linux_matrix=${JSON.stringify(safeLinuxMatrix)}`);
+          console.log(`has_router_jobs=${routerInclude.length > 0 ? "true" : "false"}`);
+          console.log(`router_matrix=${JSON.stringify(safeRouterMatrix)}`);
           NODE
 
   build:
@@ -1617,7 +1659,7 @@ jobs:
     permissions:
       contents: write
     needs: prepare-release
-    if: ${{ github.event.inputs.core != 'xray' }}
+    if: ${{ needs.prepare-release.outputs.has_linux_jobs == 'true' }}
     runs-on: ${{ matrix.os }}
     container:
       image: debian:trixie
@@ -1626,22 +1668,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: linux
-            build_platform: linux
-            os: ubuntu-24.04
-            arch: amd64
-            include_in_all: true
-            flutter_channel: stable
-            flutter_arch: x64
-          - platform: linux
-            build_platform: linux
-            os: ubuntu-24.04-arm
-            arch: arm64
-            include_in_all: true
-            flutter_channel: master
-            flutter_arch: arm64
+      matrix: ${{ fromJson(needs.prepare-release.outputs.linux_matrix) }}
 
     steps:
       - name: Check if platform should run
@@ -2138,21 +2165,14 @@ jobs:
     permissions:
       contents: write
     needs: prepare-release
-    if: ${{ github.event.inputs.core != 'xray' }}
+    if: ${{ needs.prepare-release.outputs.has_router_jobs == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            ipk_arch: x86_64
-            label: 软路由 x86_64
-          - arch: arm64
-            ipk_arch: aarch64_generic
-            label: 软路由 ARM64
+      matrix: ${{ fromJson(needs.prepare-release.outputs.router_matrix) }}
     env:
       GH_REPO: ${{ github.repository }}
       RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
