@@ -1224,10 +1224,29 @@ jobs:
             echo "✓ appdmg installed"
           fi
 
-          # 运行 pod install（优先利用本地 specs 缓存，失败再执行 --repo-update）
+          # 运行 pod install（优先利用本地 specs 缓存，失败再执行 --repo-update；锁文件冲突时清理重建）
           cd source/macos
-          pod install || pod install --repo-update
+          if ! pod install; then
+            if ! pod install --repo-update; then
+              echo "⚠️ macOS Podfile.lock 与当前插件依赖冲突，清理 Podfile.lock 后重新解析..."
+              rm -f Podfile.lock
+              pod install --repo-update
+            fi
+          fi
           echo "✓ CocoaPods dependencies installed"
+
+      - name: Prepare iOS CocoaPods
+        if: steps.check.outputs.should_run == 'true' && matrix.build_platform == 'ios'
+        run: |
+          cd source/ios
+          if ! pod install; then
+            if ! pod install --repo-update; then
+              echo "⚠️ iOS Podfile.lock 与当前插件依赖冲突，清理 Podfile.lock 后重新解析..."
+              rm -f Podfile.lock
+              pod install --repo-update
+            fi
+          fi
+          echo "✓ iOS CocoaPods dependencies installed"
 
       - name: Prepare Linux Build Environment
         if: steps.check.outputs.should_run == 'true' && matrix.build_platform == 'linux'
@@ -2621,7 +2640,26 @@ jobs:
           export PATH="$appdmg_prefix/node_modules/.bin:$PATH"
           echo "$appdmg_prefix/node_modules/.bin" >> "$GITHUB_PATH"
           cd source/macos
-          pod install || pod install --repo-update
+          if ! pod install; then
+            if ! pod install --repo-update; then
+              echo "⚠️ macOS Podfile.lock 与当前插件依赖冲突，清理 Podfile.lock 后重新解析..."
+              rm -f Podfile.lock
+              pod install --repo-update
+            fi
+          fi
+
+      - name: Prepare iOS CocoaPods
+        if: matrix.build_platform == 'ios'
+        run: |
+          cd source/ios
+          if ! pod install; then
+            if ! pod install --repo-update; then
+              echo "⚠️ iOS Podfile.lock 与当前插件依赖冲突，清理 Podfile.lock 后重新解析..."
+              rm -f Podfile.lock
+              pod install --repo-update
+            fi
+          fi
+          echo "✓ iOS CocoaPods dependencies installed"
 
       - name: Build Apple Fallback Package
         run: |
