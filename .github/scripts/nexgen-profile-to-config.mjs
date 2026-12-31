@@ -2,6 +2,10 @@
 
 import fs from "node:fs";
 
+const YAML_PLAIN_SCALAR_UNSAFE_PREFIX = /^[@`%&*!|>'",?:#{}\[\]-]/;
+const YAML_AMBIGUOUS_LITERAL =
+  /^(?:true|false|yes|no|on|off|null|~|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$/i;
+
 const [profilePath, defaultConfigPath, outputPath] = process.argv.slice(2);
 
 if (!profilePath || !defaultConfigPath || !outputPath) {
@@ -616,10 +620,6 @@ function toYaml(value, indent = 0) {
   }
   return `${lines.join("\n")}\n`;
 }
-
-const YAML_PLAIN_SCALAR_UNSAFE_PREFIX = /^[@`%&*!|>'",?:#{}\[\]-]/;
-const YAML_AMBIGUOUS_LITERAL =
-  /^(?:true|false|yes|no|on|off|null|~|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|0x[0-9a-fA-F]+|0o[0-7]+)$/i;
 
 function formatScalar(value) {
   if (value === null || value === undefined) return "";
